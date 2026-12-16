@@ -79,6 +79,12 @@ ok('a damaged store says try again, not unknown reference', status_of(function (
 $d = q_create(['trip' => $trip, 'contact' => $who]); $kept = glob("$dir/requests.json.damaged-*");
 ok('a damaged store is set aside untouched and new requests still save', q_find($d['ref']) && $kept && file_get_contents($kept[0]) === substr($before, 0, 100));
 
+// The daily fare-search limit: 300 stay for visitors
+$use = function ($n, $src, $back = false) { file_put_contents(cdir() . '/throttle.json', json_encode(['d' => day_et(), 'n' => $n, 'by' => []])); return duffel_slots(microtime(true) + 60, 2, $src, $back); };
+ok('background searches run up to 700 of 1,000', is_array($use(698, 'refresh')) && is_array($use(698, 'prices')));
+ok('then the refresh, price lookups and their retries all stop', $use(699, 'refresh') === 'share' && $use(699, 'prices') === 'share' && $use(699, 'retry', true) === 'share');
+ok('and visitors can still use the last 300', is_array($use(998, 'visitor')) && $use(999, 'visitor') === 'cap');
+
 // Two downloads at once (also exercises the PHP 7.4 / 8 handle difference)
 $r = http_multi(['x' => ['url' => 'file:///nope'], 'y' => ['url' => 'http://127.0.0.1:9/', 'timeout' => 2]]);
 ok('two failed downloads are both reported', count($r) === 2 && $r['x']['error'] && $r['y']['error']);

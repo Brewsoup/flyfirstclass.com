@@ -50,6 +50,7 @@ function C($k) {
             'ukey' => trim(env('UNSPLASH_KEY') ?: env('UNSPLASH_ACCESS_KEY')), 'unsplash_base' => rtrim(env('UNSPLASH_BASE', 'https://api.unsplash.com'), '/'),
             'maxd' => (int)env('MAX_ROUTES', 20) ?: 20, 'ubudget' => (int)env('PHOTO_LOOKUPS', 6) ?: 6,
             'drpm' => max(5, (int)env('DUFFEL_RPM', 40) ?: 40), 'dcap' => (int)env('DUFFEL_DAILY_CAP', 1000),
+            'vkeep' => max(0, (int)env('VISITOR_SEARCHES', 300)),      // daily searches that only visitors may use
             'rshare' => min(100, max(10, (int)env('REFRESH_SHARE', 70) ?: 70)),      // percent of the daily search limit the 12:00 PM refresh may use; the rest stays for visitors and price lookups
             'geoip' => env('GEOIP_BASE', 'https://ipwho.is/'),
             'credits' => env('PHOTO_CREDITS') !== 'off',

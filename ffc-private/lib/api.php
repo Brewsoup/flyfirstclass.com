@@ -223,7 +223,7 @@ function dispatch() {
                 if ($ck) { logm('[request] refused: ' . implode(',', $ck['fields'])); json_out(422, $ck + ['invalid' => true]); }
                 $made = q_create($nb);
                 $nh = !empty($nb['newsletter']) ? nl_try($made['contact']) : ''; if ($nh === null) { $nh = ''; $made['nlFail'] = true; }       // the "subscribe me" tick-box on the quote form
-                $na = $nh === '' && empty($nb['newsletter']) && !empty($nb['nlAuto']);         // no tick-box shown: the visitor's region joins automatically (checked here again)
+                $na = $nh === '' && empty($nb['newsletter']) && !empty($nb['nlAuto']) && quote_has_trip($nb);         // never for a message without a trip. No tick-box shown: the visitor's region joins automatically (checked here again)
                 if ($nh !== '' || $na) json_out_then(200, $made, function () use ($nh, $na, $made) { if ($na) $nh = nl_auto_quote($made['contact']); if ($nh !== '') nl_sync_one($nh); });
                 json_out(200, $made);
             }

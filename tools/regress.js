@@ -257,6 +257,20 @@ const json = (route, body, status = 200) => route.fulfill({ status, contentType:
     out.flows["contact send"].errors = [...new Set(errs)];
     await ctx.close();
   }
+  // 5b. newsletter: a message never subscribes on its own (the box stays in view, unticked); a quote from the same region does and says so
+  {
+    const { ctx, p, errs } = await fresh(); const made = [];
+    p.on("request", q => { if (/\/api\/requests$/.test(q.url()) && q.method() === "POST") made.push(q.postDataJSON()); });
+    await p.goto(base + "/contact/", { waitUntil: "load" }); await p.waitForTimeout(1500);
+    const box = id => p.evaluate(id => { const b = document.getElementById(id), l = b.closest(".ck"); return { shown: !l.hidden, ticked: b.checked, note: !!b.form.querySelector(".nla") }; }, id);
+    const contact = await box("nl");
+    await p.evaluate(() => document.getElementById("cnn").click());
+    for (const [id, v] of [["fn", "Test"], ["ln", "Person"], ["e", "test@example.com"], ["m", "Hello"]]) await p.fill("#" + id, v);
+    await p.click("#cf button[type=submit]"); await p.waitForTimeout(1500);
+    await p.goto(base + "/", { waitUntil: "load" }); await p.waitForTimeout(1500);
+    out.flows["newsletter"] = { contact, sent: made.map(m => [!!m.newsletter, !!m.nlAuto]), home: await box("bnl"), errors: [...new Set(errs)] };
+    await ctx.close();
+  }
   // 6. a quote from Home where the first reply is lost: the form keeps everything, the second try reuses the same ID, and one email goes out
   {
     const { ctx, p, errs } = await fresh(); const saved = {}; let posts = 0, sends = 0;
@@ -285,6 +299,8 @@ const json = (route, body, status = 200) => route.fulfill({ status, contentType:
     "one heading per page": Object.values(out.pages).every(x => x.visibleH1.length === 1),
     "an airline fare is quoted in place": /^\/airlines\//.test((F["airline quote handoff"].afterSubmit || {}).path || ""),
     "a message reaches its thank-you page": F["contact send"].visible.join() === "p-thanksm",
+    "a message does not subscribe anyone": JSON.stringify(F.newsletter.sent) === "[[false,false]]" && F.newsletter.contact.shown && !F.newsletter.contact.note,
+    "a quote outside Europe says that it subscribes": !F.newsletter.home.shown && F.newsletter.home.note,
     "a lost reply keeps the form and shows no ID": lost.first.name === "Test" && lost.first.hash !== "#thanks" && !lost.first.ref,
     "the second try gives one request and one email": lost.ids === 1 && lost.sends === 1 && lost.hash === "#thanks" && lost.shown,
   };

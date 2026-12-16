@@ -601,7 +601,7 @@ $("cf").onsubmit=async e=>{e.preventDefault();
   $("ok").textContent=(act?"Thank you. Your message about "+ref+" has been sent to our team.":trip?"Thank you. Your request has been sent to our team. Your reference ID is "+ref+".":"Thank you. Your message has been sent to our team.")+" We will reply to "+d.get("e")+".";$("ok").classList.add("sr");   // not shown on screen: the thank-you page replaces it; kept as a status line for screen readers
    if(trip)trkLead(BK);   // analytics: quote request with a route
    if(act&&d.get("nl"))srv("POST","/api/subscribe",{email:(d.get("e")||"").trim(),first:(d.get("fn")||"").trim(),source:"contact",consent:true,hp:"",ft:window.__ft0?Date.now()-window.__ft0:null}).catch(()=>{});   // a message about an existing request makes no new request, so the ticked box subscribes on its own
-   if((d.get("nl")||NLAUTO&&!act)&&window.nlQuoteDone)nlQuoteDone();
+   if((d.get("nl")||NLAUTO&&!act)&&!rec.nlFail&&window.nlQuoteDone)nlQuoteDone();
    tyShow({k:trip?"thanks":"thanksm",act,first:(d.get("fn")||"").trim(),email:(d.get("e")||"").trim(),ref,trip:trip?((REQ&&REQ.ref==ref&&REQ.trip&&REQ.trip.from)?REQ.trip:tripOf(BK)):null})
   $("ok").hidden=false;ACTREF=null;ACTKIND="";window.__cprNo=1;$("cpr").hidden=true
  }finally{sb.disabled=false;sb.textContent=lab;if(window.ffcHint)window.ffcHint()}};
@@ -653,7 +653,7 @@ async function bkGo(A){
   if(!res.ok)return deliveryError(O,rec,res,V.m);
   delete $("bf").retry;rec.unsent=false;
   O.textContent="Thank you. Your request has been sent to our team. Your reference ID is "+ref+". We will reply to "+V.e+".";O.classList.add("sr");O.hidden=false;   // a status line for screen readers; the thank-you page replaces it on screen
-   BKQ=null;bkqHide();trkLead(BK);if((nl||NLAUTO)&&window.nlQuoteDone)nlQuoteDone();
+   BKQ=null;bkqHide();trkLead(BK);if((nl||NLAUTO)&&!rec.nlFail&&window.nlQuoteDone)nlQuoteDone();
    if(inline){O.classList.remove("sr");O.insertAdjacentHTML("beforeend",' <a href="/manage-booking/">Manage Booking</a>');focusStatus(O);return}
    window.tyShow({k:"thanks",act:false,first:V.fn,email:V.e,ref,trip:(REQ&&REQ.ref==ref&&REQ.trip&&REQ.trip.from)?REQ.trip:tripOf(BK)});return}
  finally{sb.disabled=false;sb.innerHTML=lab}}
@@ -878,7 +878,8 @@ const edHTML=r=>{const t=r.trip||{},c=r.contact||{},v=x=>esc(x||"");
 <div class="ecm"><label for="ecm">Comments for your advisor <span>(optional)</span></label><textarea id="ecm" rows="3" maxlength="1500" placeholder="Anything your advisor should know about these changes"></textarea><p>Sent to your advisor when you choose Save and Send.</p></div>
 <p class="err" id="ede" role="alert" hidden></p><div class="edb"><button class="btn" type="submit" id="eds">Save and Send</button><button class="btn o" type="button" id="edc">Cancel</button></div></form>`};
 function openEd(f){if(!REQ)return;if(curRoute()!="manage"){mgGo(true);return}   // changing a request always happens on the Manage Booking page
- const old=$("edf");if(old)old.remove();$("mg-nt").hidden=true;$("mg-ed").innerHTML=edHTML(REQ);$("mg-ed").hidden=false;$("mg-card").classList.add("editing");const t=REQ.trip||{};
+ const old=$("edf");if(old&&old.isConnected){const i=$(f=="contact"?"efn":"efa");i.scrollIntoView({block:"center"});i.focus({preventScroll:true});return}   // already editing: keep what was typed
+ $("mg-nt").hidden=true;$("mg-ed").innerHTML=edHTML(REQ);$("mg-ed").hidden=false;$("mg-card").classList.add("editing");const t=REQ.trip||{};
  ["efa","efb"].forEach(i=>ac($(i)));ED=DL($("edl"),$("eda"),$("edn"),"ec");(t.via||[]).forEach(x=>ED.put(x));
  $("ety").value=["One way","Multi-city","Round-trip"].includes(t.type)?t.type:(t.type=="Return"?"Round-trip":"One way");if([...$("ecb").options].some(o=>o.value==t.cabin))$("ecb").value=t.cabin;
  const tg=()=>{const m=$("ety").value=="Multi-city";$("edx").hidden=!m;if(m&&!ED.n())ED.put("");$("erd").disabled=$("ety").value=="One way"};$("ety").onchange=tg;tg();
@@ -956,7 +957,7 @@ function mgContact(r){const c=r.contact||{},it=(k,v)=>`<div><dt>${k}</dt><dd>${v
  return`<dl class="mg-dl first">`+it("Name",whoName(c))+it("Email",c.email)+it("Phone",phShow(c.phone))+(r.message?`<div class="all"><dt>Your message</dt><dd class="msg">${esc(r.message)}</dd></div>`:"")+`</dl><div class="mg-strip"><span>Your advisor replies to this email address.</span><button type="button" class="mg-go" data-mg="editc">Edit Contact Details${ARW}</button></div>`}
 function mgRender(note,mail){const has=!!REQ,f=$("edf");if(f)f.remove();$("mg-ed").hidden=true;$("mg-card").classList.remove("editing");
  $("mg-find").hidden=has;$("mg-view").hidden=!has;$("mg-ref").hidden=!has;$("mg-bcr").hidden=!has;
- const nt=$("mg-nt"),pending=has&&REQ.unsent;if(note||pending){nt.innerHTML=esc(note||"Your latest request is saved. Delivery has not been confirmed.")+(pending?' <button type="button" class="mg-go" data-mg="send">Send to your advisor</button>':"")+(mail?` <a href="${esc(mail)}">Email it to quote@flyfirstclass.com</a>`:"");nt.hidden=false;if(pending){const b=nt.querySelector("[data-mg=send]");b.onclick=()=>retryEd(b)}}else{nt.hidden=true;nt.textContent=""}
+ const nt=$("mg-nt"),pending=has&&REQ.unsent;if(note||pending){nt.innerHTML=esc(note||(REQ.maybe?"Your advisor may already have this version. Sending it again could create a duplicate.":"Your latest request is saved. Delivery has not been confirmed."))+(pending?' <button type="button" class="mg-go" data-mg="send">Send to your advisor</button>':"")+(mail?` <a href="${esc(mail)}">Email it to quote@flyfirstclass.com</a>`:"");nt.hidden=false;if(pending){const b=nt.querySelector("[data-mg=send]");b.onclick=()=>retryEd(b)}}else{nt.hidden=true;nt.textContent=""}
  if(!has){$("mg-eb").textContent="Manage Booking";$("mg-h").textContent="Manage your booking";$("mg-hsw").appendChild($("mg-hs"));$("mg-hsw").hidden=!HS.open;$("mg-hst").setAttribute("aria-expanded",String(HS.open));hsRender();return}
  const r=REQ,t=r.trip||{};
  $("mg-eb").textContent=[MGTY[t.type]||t.type,mgCab(t.cabin),t.adults?paxText(t.adults,t.children||0):""].filter(Boolean).join(" · ");

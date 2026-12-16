@@ -162,6 +162,7 @@ function mon_view($X) {
     if (is_array($R)) {
         echo '<section class="card" id="result" role="status"><div class="rh"><h2>', m_esc($R['title']), '</h2><span class="chip ', m_esc($R['st']), '"><i></i>', m_esc($R['head']), '</span></div>', $R['data'] ? mon_kv($R['data']) : '', '</section>';
     }
+    foreach (KEEP_FILES as $f) if (store_damaged($f)) echo '<section class="card" role="alert"><div class="rh"><h2>', m_esc($f), ' needs repair</h2><span class="chip bad"><i></i>Needs attention</span></div><p>The file was damaged and set aside in ffc-private/cache as ', m_esc($f), '.damaged-(date). New records are being saved. Ask your developer to merge the old copy back, then delete it.</p></section>';
     echo '<div class="hg">';
     foreach ($cards as $c) {
         echo '<section class="card hc" aria-label="', m_esc($c['title']), '"><div class="top"><h3>', m_esc($c['title']), '</h3><span class="chip ', $c['st'], '"><i></i>', m_esc($c['label'] ?? MON_LABELS[$c['st']]), '</span></div><div class="hh">', m_esc($c['head']), '</div><ul>';

@@ -77,7 +77,7 @@ function store_busy($f, $why) { logm('[store] ' . $f . ': ' . $why); return fail
 function cload($f, $def = []) {
     $p = cdir() . '/' . $f; $s = @file_get_contents($p);
     if ($s === false && in_array($f, KEEP_FILES, true)) { clearstatcache(true, $p); if (is_file($p)) throw store_busy($f, 'exists but could not be read'); }
-    if ($s === false || $s === '') return $def;
+    if ($s === false || ($s === '' && !in_array($f, KEEP_FILES, true))) return $def;
     $j = json_decode($s, true);
     if (!is_array($j) && in_array($f, KEEP_FILES, true)) throw store_busy($f, 'is damaged');      // "try again", never "no such request"; the next save sets the file aside
     return $j === null ? $def : $j;
@@ -112,19 +112,20 @@ function cupdate($f, $def, $fn) {
 // A damaged customer file is set aside under another name (never overwritten) so it can be repaired, and new requests still get through.
 function store_rescue($f) {
     $p = cdir() . '/' . $f; $s = @file_get_contents($p);
-    if ($s === false || $s === '' || is_array(json_decode($s, true))) return;
+    if ($s === false || is_array(json_decode($s, true))) return;
     $to = $p . '.damaged-' . gmdate('Ymd-His');
     if (!@rename($p, $to)) throw store_busy($f, 'is damaged and could not be set aside');
     @touch($to);      // its 6 months start now (qpurge)
     logm('[store] ' . $f . ' was damaged; the old copy is kept as ' . basename($to));
 }
 // One holder at a time for as long as the work takes; let go by itself when the request ends, however it ends. False when someone else has it.
-function hold($name) {
+function hold($name, $wait = 8) {
     $d = cdir() . '/locks'; if (!is_dir($d)) @mkdir($d, 0755, true);
     $h = @fopen($d . '/' . preg_replace('/[^A-Za-z0-9_.-]/', '_', $name) . '.hold', 'c');
-    if (!$h || !flock($h, LOCK_EX | LOCK_NB)) return false;
-    $GLOBALS['HELD'][] = $h; return true;
+    for ($i = 0; $h && $i <= $wait * 10; $i++) { if (flock($h, LOCK_EX | LOCK_NB)) { $GLOBALS['HELD'][] = $h; return true; } usleep(100000); }
+    return false;
 }
+function store_damaged($f) { return (bool)@glob(cdir() . '/' . $f . '.damaged-*'); }      // an older copy is waiting to be repaired
 // Short-lived claims ("someone is already fetching this"), as files. A claim older than $stale seconds is ignored.
 function claim($name, $kind = 'visitor', $stale = 150) {
     $d = cdir() . '/locks';

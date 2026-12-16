@@ -56,8 +56,8 @@ function nl_from_quote($c, $src = 'quote') {      // the tick-box on the quote f
     $e = nl_clean_email($c['email'] ?? ''); if ($e === '') return '';
     return nl_add($e, qs($c['first'] ?? '', 80), $src, qs($c['last'] ?? '', 80));
 }
-// The request is already saved at this point, so a problem with the newsletter list must not read as "nothing was saved".
-function nl_try($c) { try { return nl_from_quote($c); } catch (Throwable $e) { logm('[newsletter] sign-up from a quote not stored: ' . $e->getMessage()); return ''; } }
+// The request is already saved at this point, so a problem with the newsletter list must not read as "nothing was saved". null = not stored.
+function nl_try($c) { try { return nl_from_quote($c); } catch (Throwable $e) { logm('[newsletter] sign-up from a quote not stored: ' . $e->getMessage()); return null; } }
 // Regions where people join only by ticking the box (EU, EEA and the UK with its Crown Dependencies and Gibraltar).
 const NL_ASK_CC = ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','UK','GG','JE','IM','GI'];
 // A quote request from anywhere else subscribes the traveller automatically (the form says so). The server checks the visitor's

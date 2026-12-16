@@ -165,13 +165,17 @@ function dispatch() {
             $loc = ($b['consent'] ?? null) === true ? ip_location() : null;
             $own = $kind === 'new' || $kind === 'chg';
             if ($own) {                 // two taps or two tabs: one email for each version of a request
-                if (!hold('send-' . $ref)) json_out(409, ['error' => 'This request is already being sent.', 'sending' => true]);
+                if (!hold('send-' . (crc32($ref) % 64))) json_out(409, ['error' => 'This request is already being sent.', 'sending' => true]);
                 $rec = q_find($ref); q_fresh($b, $rec);
                 if (empty($rec['pend']) && !empty($rec['sent'])) json_out(200, ['sent' => true, 'ref' => $ref]);
-                $b['trip'] = $rec['trip']; $b['contact'] = $rec['contact'];              // the email always says what is saved, whatever an old page sends
+                if (!isset($b['updated']) && ((is_array($b['trip'] ?? null) && qTrip($b['trip']) != $rec['trip']) || (is_array($b['contact'] ?? null) && qWho($b['contact']) != $rec['contact'])))
+                    json_out(409, ['error' => 'This request was changed somewhere else. Open it again to see the latest version.']);      // a page from before versions were sent
+                $b['trip'] = $rec['trip']; $b['contact'] = $rec['contact'];              // the email always says what is saved
+                $b['again'] = q_try($ref, true);
                 if (isset($rec['pend'])) $b['kind'] = empty($rec['sent']) ? 'new' : 'chg';   // the first email is the quote request, even if it was edited before it got through
             }
-            $via = send_mail(quote_mail($b, $ref, $loc));
+            try { $via = send_mail(quote_mail($b, $ref, $loc)); }
+            catch (Throwable $e) { if ($own) { try { q_try($ref, false); } catch (Throwable $x) { logm('[mail] ' . $ref . ': ' . $x->getMessage()); } } throw $e; }
             if ($own) q_sent($ref, $rec['updated']);
             limit_hit($sk, 1000000000, 86400000);
             logm('[mail] ' . $ref . ' sent (' . $via . ')');
@@ -217,7 +221,7 @@ function dispatch() {
                 $ck = quote_check($nb, quote_has_trip($nb)) ?: trip_check($nb['trip'] ?? null);
                 if ($ck) { logm('[request] refused: ' . implode(',', $ck['fields'])); json_out(422, $ck + ['invalid' => true]); }
                 $made = q_create($nb);
-                $nh = !empty($nb['newsletter']) ? nl_try($made['contact']) : '';       // the "subscribe me" tick-box on the quote form
+                $nh = !empty($nb['newsletter']) ? nl_try($made['contact']) : ''; if ($nh === null) { $nh = ''; $made['nlFail'] = true; }       // the "subscribe me" tick-box on the quote form
                 $na = $nh === '' && empty($nb['newsletter']) && !empty($nb['nlAuto']);         // no tick-box shown: the visitor's region joins automatically (checked here again)
                 if ($nh !== '' || $na) json_out_then(200, $made, function () use ($nh, $na, $made) { if ($na) $nh = nl_auto_quote($made['contact']); if ($nh !== '') nl_sync_one($nh); });
                 json_out(200, $made);
@@ -225,13 +229,14 @@ function dispatch() {
             if ($ref !== '' && in_array($method, ['GET', 'PUT', 'POST'], true)) {      // POST is accepted for changes too (some hosting firewalls refuse PUT)
                 if (!miss_ok($ip)) json_out(429, ['error' => 'Too many attempts. Please try again in a few minutes.']);
                 $r = q_find($ref);
+                if (!$r && store_damaged('requests.json')) json_out(503, ['error' => 'We cannot look up older requests at the moment. Please call or email us and quote your reference ID.']);
                 if (!$r) { miss_add($ip); json_out(404, ['error' => 'No request found for that reference ID.']); }
                 if ($method === 'GET') json_out(200, qOut($r));
                 $ub = body_json(); $ck = trip_check($ub['trip'] ?? null);
                 if ($ck) json_out(422, $ck + ['invalid' => true]);
                 $r = q_update($ref, $ub);
                 if (!$r) { miss_add($ip); json_out(404, ['error' => 'No request found for that reference ID.']); }
-                $nh = !empty($ub['newsletter']) ? nl_try($r['contact'] ?? []) : '';      // the newsletter box ticked while changing a request
+                $nh = !empty($ub['newsletter']) ? nl_try($r['contact'] ?? []) : ''; if ($nh === null) { $nh = ''; $r['nlFail'] = true; }      // the newsletter box ticked while changing a request
                 if ($nh !== '') json_out_then(200, $r, function () use ($nh) { nl_sync_one($nh); });
                 json_out(200, $r);
             }

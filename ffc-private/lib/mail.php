@@ -127,6 +127,7 @@ function quote_mail($p, $ref, $loc) {
     $req = array_merge([['Reference ID', $ref], ['Route', $route]], !empty($t['stops']) ? [['Stops', qStopsText($t['stops'])]] : [], [['Cabin', $t['cabin'] ?: 'Not given'], ['Trip type', $t['type'] ?: 'Not given'], ['Passengers', $pax], [$t['flex'] && $t['dep2'] ? 'Departure window' : 'Departing', m_win($t['dep'], $t['dep2'])]]);
     if ($t['ret'] || $t['type'] === 'Round-trip') $req[] = [$t['flex'] && $t['ret2'] ? 'Return window' : 'Returning', m_win($t['ret'], $t['ret2'])];
     $req[] = ['Flexible dates', $t['flex'] ? 'Yes' : 'No'];
+    if (!empty($p['again'])) $req[] = ['Please note', 'You may already have this email: the last try was cut off.'];
     $agent = guard_agent_text(); if ($agent !== '') $req[] = ['Sent by', $agent];
     $rows = [['Request', $req], ['Contact', [['Name', $name], ['Email', $c['email'] ?: 'Not given'], ['Phone', $c['phone'] ?: (guard_agent_text() !== '' ? 'Not given (the AI assistant was asked for one and did not have it)' : 'Not given')], ['Newsletter', !empty($p['newsletter']) ? 'Yes, subscribe' : 'No']]],
         ['Message', [['', $msg ?: '(no message)']]], ['Sent', array_merge($local ? [["Visitor's time", $local . ($tz ? ' (' . $tz . ')' : '')]] : [], [['Server time', $utc]])]];

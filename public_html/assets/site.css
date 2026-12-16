@@ -1048,3 +1048,4 @@ body[data-pg=manage] header :focus-visible{outline-color:#fff}body[data-pg=manag
 /* Inside an outlined cell the whole cell shows the focus, so the control itself does not draw a second ring */
 #bk :is(.bkr,.bkc,.mcx) .c:focus-within{box-shadow:0 0 0 2px var(--j)}
 #bk :is(.bkr,.bkc,.mcx) .c :is(input,select,.db,.dv):focus-visible,.lsw .c input:focus-visible{outline:0}
+.mg-left:has(.mg-card.editing) .mg-do [data-mg=edit]{display:none}

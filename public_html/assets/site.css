@@ -26,8 +26,8 @@ a{color:var(--j)}
 .btn.sm,.mg-go.sm{font-size:.9375rem}
 .btn[hidden]{display:none}
 .btn:disabled{opacity:.65;cursor:progress}
-.btn.gold,.band .btn,.a-cta .btn,.geo-tx .btn,.f button[type=submit],#bk .bkgo,#eds,.ap-cta,#fares .fs-go,.nl-b{min-height:52px;padding:12px 20px;border:0;border-radius:var(--rad);background:var(--au);color:var(--ink);font:700 1rem/1.375 var(--ff);cursor:pointer;transition:background .15s}
-.btn.gold:hover,.band .btn:hover,.a-cta .btn:hover,.geo-tx .btn:hover,.f button[type=submit]:hover,#bk .bkgo:hover,#eds:hover,.ap-cta:hover,#fares .fs-go:hover,.nl-b:hover{background:var(--aud);color:var(--ink)}
+.btn.gold,.band .btn,.a-cta .btn,.f button[type=submit],#bk .bkgo,#eds,.ap-cta,#fares .fs-go,.nl-b{min-height:52px;padding:12px 20px;border:0;border-radius:var(--rad);background:var(--au);color:var(--ink);font:700 1rem/1.375 var(--ff);cursor:pointer;transition:background .15s}
+.btn.gold:hover,.band .btn:hover,.a-cta .btn:hover,.f button[type=submit]:hover,#bk .bkgo:hover,#eds:hover,.ap-cta:hover,#fares .fs-go:hover,.nl-b:hover{background:var(--aud);color:var(--ink)}
 #lf button[type=submit],.lk button[type=submit],.mg-hf button[type=submit]{min-height:52px;padding:12px 20px;background:var(--j);color:#fff}
 #lf button[type=submit]:hover,.lk button[type=submit]:hover,.mg-hf button[type=submit]:hover{background:var(--jd)}
 .btn.txt{min-height:44px;padding:8px 0;border:0;background:none;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
@@ -99,16 +99,19 @@ footer ul+h3{margin-top:22px}
 @media(max-width:860px){.fg{grid-template-columns:1fr 1fr}}
 @media(max-width:520px){.fg{grid-template-columns:1fr}}
 .fb{border-top:1px solid var(--line);margin-top:40px;padding-top:24px;font-size:.85rem}
-/* Home: one still photo, with the headline and the booking form in one card over its lower edge. */
-.hero{background:var(--soft);padding-bottom:var(--pb)}
-.hph{height:360px;overflow:hidden;background:var(--line)}
-.hph img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 46%}
-.hcol{position:relative;margin-top:-80px;background:var(--card);border-radius:var(--radc);box-shadow:var(--sh)}
-.htab{padding:28px 24px 4px}
+/* Home: one still photo behind the whole block. The headline panel stands up out of the booking card into the photo and sits down over the
+   empty right end of its tab row, so the two read as one shape. On phones the panel is the top of the card. */
+.hero{position:relative;padding:216px 0 48px;background:var(--soft)}
+.hph{position:absolute;inset:0 0 88px;overflow:hidden;background:var(--line)}
+.hph img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 72%}
+.hcol{position:relative;display:flex;flex-direction:column;align-items:flex-end;filter:drop-shadow(0 18px 28px rgba(20,24,31,.16))}
+.htab{width:520px;max-width:100%;padding:24px 34px 8px;background:var(--card);border-radius:var(--radc) var(--radc) 0 0}
 .lb{color:var(--j);font-weight:600;font-size:.9375rem;line-height:1.5;margin:0 0 4px}
-.htab h1{max-width:none;font-size:2.5rem}
-@media(max-width:900px){.hph{height:280px}.hcol{margin-top:-64px}.htab h1{font-size:2.25rem}}
-@media(max-width:600px){.hph{height:200px}.hcol{margin-top:-32px}.htab{padding:20px 16px 0}.htab h1{font-size:1.75rem}}
+.htab h1{max-width:none;font-size:2.5rem;line-height:1.1}
+.hcol>#bk{align-self:stretch;background:var(--card);border-radius:var(--radc) 0 var(--radc) var(--radc)}
+@media(min-width:900px){.htab{position:relative;z-index:2;margin-bottom:-47px}.hcol>#bk .t4{height:48px}}
+@media(max-width:1150px){.htab h1{font-size:2.125rem}.hph{bottom:auto;height:560px}.hph img{object-position:30% 72%}}
+@media(max-width:760px){.hero{padding:0 0 32px}.hph{position:relative;inset:auto;height:240px}.hph img{object-position:50% 35%}.ell{margin-top:-80px}.htab{width:auto;align-self:stretch;padding:20px 16px 4px}.htab h1{font-size:1.75rem;line-height:1.13}.hcol>#bk{border-radius:0 0 var(--radc) var(--radc)}}
 .wd{border:1px solid var(--line);background:var(--card)}
 .pill{position:relative;margin-left:auto;display:flex;align-items:center;gap:10px;padding:8px 18px;border-radius:999px;background:var(--soft);cursor:pointer;white-space:nowrap;font-weight:500}
 .pill input{position:absolute;opacity:0}
@@ -565,7 +568,7 @@ input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus
 .cq{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;margin:0 0 24px;padding:16px 20px;background:var(--soft);border-radius:var(--rad)}.cq p{flex:1 1 240px;color:var(--ink)}.cq[hidden]{display:none}
 /* ---- the "20+" badge next to the logo (header and footer): bold figure in the page's own typeface after a thin golden line, no ring or logo styling; and the motto in the footer ---- */
 .logo .yrs{flex:0 0 auto;align-self:stretch;display:inline-flex;align-items:center;margin-left:6px;padding-left:16px;border-left:1px solid var(--au);color:var(--ac);font-size:2.35rem;font-weight:500;letter-spacing:-.07em;font-kerning:normal;line-height:1}   /* stretches to the full height of the logo and name; the figure is tall and a little thin */
-footer .fd{margin-top:10px}footer .fq{margin-top:12px;max-width:40ch;font-size:.875rem;line-height:1.5}footer .fq a{font-size:inherit;color:var(--j);text-decoration:underline}
+footer .fd{margin-top:10px}footer .fq{margin-top:20px;max-width:42ch}footer .fq p{font-size:.875rem;line-height:1.5}footer .fq b{color:var(--ink);white-space:nowrap}footer .fq a{display:inline-block;margin-top:20px;font-size:1rem;font-weight:700;color:var(--j);text-decoration:underline;text-underline-offset:4px}
 footer .mot{margin-top:16px;font-size:.74rem;letter-spacing:.2em;text-transform:uppercase;color:var(--ac);font-weight:600}
 @media(max-width:600px){.logo{gap:8px;font-size:1rem}.logo small{font-size:.72rem}.logo svg{width:26px;height:26px}.logo .yrs{margin-left:0;padding-left:10px;font-size:1.7rem}}
 @media(max-width:380px){header .logo{gap:6px;font-size:.875rem}header .logo small{font-size:.64rem}header .logo svg{width:20px;height:20px}header .logo .yrs{padding-left:7px;font-size:1.35rem}header .btn.gold{padding:8px 12px}}
@@ -597,7 +600,7 @@ footer .mot{margin-top:16px;font-size:.74rem;letter-spacing:.2em;text-transform:
 .a-bandimg .pcw{background:#1b2530}
 .a-bandimg .geo-sc{position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(0deg,rgba(20,24,31,.86) 0%,rgba(20,24,31,.65) 55%,rgba(20,24,31,.1) 100%)}
 .a-bandimg .geo-tx{position:relative;z-index:3;pointer-events:none;padding:56px 0}
-.a-bandimg .geo-tx .btn{pointer-events:auto}
+.a-bandimg .geo-tx a{pointer-events:auto}
 .a-bandimg h2{color:#fff;max-width:24ch}
 .a-bandimg .geo-tx p{color:#e9edf2;max-width:46ch;margin:0 0 24px}
 @media(max-width:900px){.a-bandimg{min-height:340px}.a-bandimg .geo-tx{padding:40px 0}}
@@ -974,8 +977,6 @@ body[data-pg=manage] header :focus-visible{outline-color:#fff}body[data-pg=manag
 #bk .bkn{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 28px;padding:12px 24px;border-top:1px solid var(--line);background:var(--card)}
 #bk .bkn .ck{display:flex;align-items:flex-start;gap:10px;min-height:24px;margin:0;color:var(--ink);font:500 .9rem/1.45 var(--ff);cursor:pointer}
 #bk .bkn .ck input{flex:none;width:18px;height:18px;margin:2px 0 0;accent-color:var(--j);cursor:pointer}
-#bk .bkn .agree{margin:0;color:var(--mute);font-size:.85rem}
-#bk .bkn .agree a{color:var(--j)}
 #bk .bkq{padding:16px 24px 18px;background:#f1f7f6;border-top:1px solid var(--line)}
 #bk .bkq b{display:block;font-size:1rem}
 #bk .bkq p{margin:6px 0 10px;max-width:760px;color:var(--mute);font-size:.92rem}
@@ -1001,7 +1002,6 @@ body[data-pg=manage] header :focus-visible{outline-color:#fff}body[data-pg=manag
 #bk .t4 button{padding:14px 2px 12px}
 #bk .bkn{padding:8px 24px;gap:4px 24px}
 #bk .bkn .ck{font-size:.85rem;line-height:1.4}
-#bk .bkn .agree{font-size:.8rem}
 #bk .bkq{padding:12px 24px 12px}
 #bk .bkq p{margin:4px 0 6px}
 #bk .swp{width:36px;height:36px}
@@ -1026,7 +1026,9 @@ body[data-pg=manage] header :focus-visible{outline-color:#fff}body[data-pg=manag
 #bk .mcx .mcx1,#bk .mcx .mcx1:nth-child(odd){border:1px solid var(--edge);border-radius:10px}
 #bk .bkq{margin:var(--bkg) var(--bkpad) 0;border:1px solid #cfe3e1;border-radius:10px}
 #bk .bkn{padding:12px var(--bkpad) 0;border-top:0}
-#bk .bkgo{display:flex;width:calc(100% - 2 * var(--bkpad));margin:14px var(--bkpad) var(--bkpad)}
+#bk .bkgo{display:flex;width:calc(100% - 2 * var(--bkpad));margin:14px var(--bkpad) 0}
+#bk .agree{max-width:none;margin:0;padding:10px var(--bkpad) 18px;text-align:center;font-size:.8125rem;line-height:1.5}
+#bk .bkn:not(:has(label:not([hidden]))){display:none}
 #bk .bok{padding:0 var(--bkpad) var(--bkpad)}
 @media(max-width:760px){#bk{--bkg:10px;--bkpad:16px}}
 /* Newsletter box hidden where a quote request subscribes automatically (the terms line then says so). */
@@ -1049,3 +1051,13 @@ body[data-pg=manage] header :focus-visible{outline-color:#fff}body[data-pg=manag
 #bk :is(.bkr,.bkc,.mcx) .c:focus-within{box-shadow:0 0 0 2px var(--j)}
 #bk :is(.bkr,.bkc,.mcx) .c :is(input,select,.db,.dv):focus-visible,.lsw .c input:focus-visible{outline:0}
 .mg-left:has(.mg-card.editing) .mg-do [data-mg=edit]{display:none}
+/* An action that sits on a photo is a link with an arrow beside it, not a block. (.arw; and the airline pages' main button while it is over the photo) */
+.arw{position:relative;display:inline-flex;align-items:center;min-height:44px;color:#fff;font:700 1.0625rem/1.375 var(--ff);text-decoration:none}
+.arw::after{content:"";width:22px;height:12px;margin-left:12px;flex:none;background:#e6d3a3;-webkit-mask:var(--arrow) 50%/contain no-repeat;mask:var(--arrow) 50%/contain no-repeat;transition:transform .2s}
+.arw:hover,.arw:focus-visible{color:#e6d3a3}.arw:hover::after,.arw:focus-visible::after{transform:translateX(5px)}
+.arw:focus-visible,.ap-h.ph .ap-ac :focus-visible{outline-color:#fff}
+:root{--arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 12' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 6h19M15 1l5 5-5 5'/%3E%3C/svg%3E")}
+@media(min-width:901px){.ap-h.ph .ap-cta{display:inline-flex;align-items:center;min-height:44px;padding:0;background:none;color:#fff;font-size:1.0625rem}
+.ap-h.ph .ap-cta::after{content:"";width:22px;height:12px;margin-left:12px;flex:none;background:#e6d3a3;-webkit-mask:var(--arrow) 50%/contain no-repeat;mask:var(--arrow) 50%/contain no-repeat;transition:transform .2s}
+.ap-h.ph .ap-cta:hover{background:none;color:#e6d3a3}.ap-h.ph .ap-cta:hover::after{transform:translateX(5px)}}
+@media(prefers-reduced-motion:reduce){.arw::after,.ap-cta::after{transition:none}}

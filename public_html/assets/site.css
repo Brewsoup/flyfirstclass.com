@@ -101,17 +101,17 @@ footer ul+h3{margin-top:22px}
 .fb{border-top:1px solid var(--line);margin-top:40px;padding-top:24px;font-size:.85rem}
 /* Home: one still photo behind the whole block. The headline panel stands up out of the booking card into the photo and sits down over the
    empty right end of its tab row, so the two read as one shape. On phones the panel is the top of the card. */
-.hero{position:relative;padding:216px 0 48px;background:var(--soft)}
+.hero{position:relative;padding:264px 0 48px;background:var(--soft)}
 .hph{position:absolute;inset:0 0 88px;overflow:hidden;background:var(--line)}
 .hph img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 72%}
 .hcol{position:relative;display:flex;flex-direction:column;align-items:flex-end;filter:drop-shadow(0 18px 28px rgba(20,24,31,.16))}
-.htab{width:520px;max-width:100%;padding:24px 34px 8px;background:var(--card);border-radius:var(--radc) var(--radc) 0 0}
+.htab{width:520px;max-width:100%;padding:24px 34px 12px;background:var(--card);border-radius:var(--radc) var(--radc) 0 0}
 .lb{color:var(--j);font-weight:600;font-size:.9375rem;line-height:1.5;margin:0 0 4px}
-.htab h1{max-width:none;font-size:2.5rem;line-height:1.1}
+.htab h1{max-width:none;font-size:1.875rem;line-height:1.2}
 .hcol>#bk{align-self:stretch;background:var(--card);border-radius:var(--radc) 0 var(--radc) var(--radc)}
 @media(min-width:900px){.htab{position:relative;z-index:2;margin-bottom:-47px}.hcol>#bk .t4{height:48px}}
-@media(max-width:1150px){.htab h1{font-size:2.125rem}.hph{bottom:auto;height:560px}.hph img{object-position:30% 72%}}
-@media(max-width:760px){.hero{padding:0 0 32px}.hph{position:relative;inset:auto;height:240px}.hph img{object-position:50% 35%}.ell{margin-top:-80px}.htab{width:auto;align-self:stretch;padding:20px 16px 4px}.htab h1{font-size:1.75rem;line-height:1.13}.hcol>#bk{border-radius:0 0 var(--radc) var(--radc)}}
+@media(max-width:1150px){.hph{bottom:auto;height:560px}.hph img{object-position:30% 72%}}
+@media(max-width:760px){.hero{padding:0 0 32px}.hph{position:relative;inset:auto;height:240px}.hph img{object-position:50% 35%}.ell{margin-top:-80px}.htab{width:auto;align-self:stretch;padding:20px 16px 4px}.htab h1{font-size:1.5rem;line-height:1.2}.hcol>#bk{border-radius:0 0 var(--radc) var(--radc)}}
 .wd{border:1px solid var(--line);background:var(--card)}
 .pill{position:relative;margin-left:auto;display:flex;align-items:center;gap:10px;padding:8px 18px;border-radius:999px;background:var(--soft);cursor:pointer;white-space:nowrap;font-weight:500}
 .pill input{position:absolute;opacity:0}

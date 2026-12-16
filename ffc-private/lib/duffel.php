@@ -38,15 +38,15 @@ function doff() {            // set when Duffel rejected the token (401); cleare
 // Reserves start times for Duffel searches (DUFFEL_RPM a minute across all requests). All or nothing: when the queue is already too far
 // ahead nothing is reserved, so a busy moment cannot use up slots that no search will ever fill.
 // $src says who is searching ('visitor', 'refresh' = the 12:00 PM refresh, 'prices' = price lookups, 'retry'); today's searches are counted per source so the
-// admin page can show where the daily allowance went. The refresh may only use REFRESH_SHARE percent of the daily limit, so visitors always keep some.
-// Returns a list of start times, null = too far ahead, 'cap' = daily limit reached, 'share' = the refresh has used its part of the daily limit.
-function duffel_slots($launchBy, $n = 1, $src = 'visitor') {
-    return cupdate('throttle.json', [], function (&$t) use ($launchBy, $n, $src) {
+// admin page can show where the daily allowance went. Background searches (refresh, price lookups and their retries) stop while VISITOR_SEARCHES are still left for visitors.
+// Returns a list of start times, null = too far ahead, 'cap' = daily limit reached, 'share' = only the visitors' part of the daily limit is left.
+function duffel_slots($launchBy, $n = 1, $src = 'visitor', $back = false) {
+    return cupdate('throttle.json', [], function (&$t) use ($launchBy, $n, $src, $back) {
         $now = microtime(true); $d = day_et();
         if (($t['d'] ?? '') !== $d) { $t['d'] = $d; $t['n'] = 0; $t['by'] = []; }
         if (C('dcap')) {
             if ($t['n'] + $n > C('dcap')) return 'cap';
-            if ($src === 'refresh' && $t['n'] + $n > refresh_allowance()) return 'share';
+            if (($back || $src === 'refresh' || $src === 'prices') && $t['n'] + $n > refresh_allowance()) return 'share';
         }
         $gap = 60 / C('drpm'); $at = max($now, (float)($t['next'] ?? 0), (float)($t['pause'] ?? 0));
         if ($at + ($n - 1) * $gap > $launchBy) return null;
@@ -55,8 +55,8 @@ function duffel_slots($launchBy, $n = 1, $src = 'visitor') {
         return $out;
     });
 }
-function duffel_slot($launchBy, $src = 'visitor') { $r = duffel_slots($launchBy, 1, $src); return is_array($r) ? $r[0] : $r; }
-function refresh_allowance() { return C('dcap') ? (int)floor(C('dcap') * C('rshare') / 100) : 0; }      // searches a day the refresh may use (0 = no limit)
+function duffel_slot($launchBy, $src = 'visitor', $back = false) { $r = duffel_slots($launchBy, 1, $src, $back); return is_array($r) ? $r[0] : $r; }
+function refresh_allowance() { return C('dcap') ? (int)max(0, min(floor(C('dcap') * C('rshare') / 100), C('dcap') - C('vkeep'))) : 0; }      // the day's count at which background searches stop (no daily limit: never)
 function duffel_pause($ms) { cupdate('throttle.json', [], function (&$t) use ($ms) { $t['pause'] = max((float)($t['pause'] ?? 0), microtime(true) + $ms / 1000); }); }
 function reset_ms($h) {      // how long Duffel says to wait after a 429
     $v = $h['retry-after'] ?? ($h['ratelimit-reset'] ?? null);
@@ -125,7 +125,7 @@ function merge_raw($old, $raw) {
 // Runs a set of route tasks at once: each needs two searches (First and Business), started on their reserved slots and sent in
 // parallel. A task is { type: fetch | hubs | more | refresh, src?: visitor | refresh | prices, o, c, key, date, tries? }. Returns key => 'ok' | 'err' | 'skip' | 'hold'.
 // 'skip' means it was not started (throttle, rate-limit pause or time budget): nothing is stored and it is tried again later.
-// 'hold' (the 12:00 PM refresh only) means its part of the daily search limit is used: nothing is stored or marked as failed, and it carries on once the count resets at midnight Eastern.
+// 'hold' (background searches only) means their part of the daily search limit is used: nothing is stored or marked as failed, and it carries on once the count resets at midnight Eastern.
 function run_tasks(array $tasks, $launchBy) {
     $res = [];
     if (!$tasks) return $res;
@@ -137,7 +137,7 @@ function run_tasks(array $tasks, $launchBy) {
     foreach ($tasks as $ti => $t) {
         $src = $t['src'] ?? 'visitor';
         $slots = $full ? null : duffel_slots($launchBy, 2, $src);              // both searches or neither
-        if ($src === 'refresh' && ($slots === 'cap' || $slots === 'share')) { $res[$t['key']] = 'hold'; continue; }
+        if ($src !== 'visitor' && ($slots === 'cap' || $slots === 'share')) { $res[$t['key']] = 'hold'; continue; }
         if ($slots === 'cap' || $slots === 'share') { err_set($t['key'], 'Daily Duffel search limit reached (' . C('dcap') . '). Raise DUFFEL_DAILY_CAP in .env to continue.'); $res[$t['key']] = 'err'; continue; }
         if (!is_array($slots)) { $full = true; $res[$t['key']] = 'skip'; continue; }
         foreach (['first', 'business'] as $i => $cl) {
@@ -151,7 +151,7 @@ function run_tasks(array $tasks, $launchBy) {
     foreach ($out as $id => $r) if (($r['status'] === 0 && empty($r['timeout'])) || $r['status'] >= 500) $retry[] = $id;
     if ($retry) {
         sleep(2); $j2 = [];
-        foreach ($retry as $id) { $s = duffel_slot($launchBy + 12, 'retry'); if (!is_float($s)) continue; $j = $jobs[$id]; $j['at'] = $s; $j2[$id] = $j; }
+        foreach ($retry as $id) { $s = duffel_slot($launchBy + 12, 'retry', ($tasks[(int)$id]['src'] ?? 'visitor') !== 'visitor'); if (!is_float($s)) continue; $j = $jobs[$id]; $j['at'] = $s; $j2[$id] = $j; }
         if ($j2) foreach (http_multi($j2) as $id => $r) $out[$id] = $r;
     }
     $stats = ['ok' => 0, 'fail' => 0, 'limited' => 0]; $save = [];

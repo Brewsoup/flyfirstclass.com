@@ -68,13 +68,13 @@ const json = (route, body, status = 200) => route.fulfill({ status, contentType:
   // 2. navigation: from each of several pages click every main nav link
   for (const start of ["/", "/about/", "/airlines/emirates/", "/contact/"]) {
     const r = {};
-    for (const n of ["home", "about", "services", "listings", "contact"]) {
+    for (const n of ["home", "about", "services", "listings", "contact", "manage"]) {
       const { ctx, p, errs } = await fresh();
       await p.goto(base + start, { waitUntil: "load" });
       await p.waitForTimeout(800);
       const a = await p.$(`nav a[data-n="${n}"]`);
       if (!a) { r[n] = "no link"; await ctx.close(); continue; }
-      await a.click();
+      await (await a.isVisible() ? a : await p.$("header .logo")).click();      // Home is the logo on wide screens
       await p.waitForTimeout(1200);
       r[n] = await p.evaluate(() => ({ path: location.pathname, title: document.title, h1: [...document.querySelectorAll("h1")].filter(h => h.offsetParent).map(h => h.textContent.trim()) }));
       r[n].errors = [...new Set(errs)];
@@ -99,13 +99,12 @@ const json = (route, body, status = 200) => route.fulfill({ status, contentType:
     out.flows["quote box " + a] = info;
     await ctx.close();
   }
-  // 4. home: booking block fields, calendar, travellers panel, hero carousel, newsletter, slide timers
+  // 4. home: booking block fields, calendar, travellers panel, newsletter
   {
     const { ctx, p, errs } = await fresh();
     await p.goto(base + "/", { waitUntil: "load" });
     await p.waitForTimeout(7500);
     const info = await p.evaluate(() => ({
-      heroSlide: [...document.querySelectorAll(".sl")].findIndex(s => s.classList.contains("on")),
       tabs: [...document.querySelectorAll("[role=tab],.bk-tab,.tab")].length,
       featuredRows: document.querySelectorAll("#fares .fs-r").length,
       topCarousel: document.getElementById("tcar") ? document.getElementById("tcar").children.length : null,
@@ -232,7 +231,7 @@ const json = (route, body, status = 200) => route.fulfill({ status, contentType:
     await fill("#cf [name=fn]", "Test"); await fill("#cf [name=ln]", "Person"); await fill("#cf [name=e]", "test@example.com"); await fill("#cf [name=ph]", "2125551234"); await fill("#cf [name=m]", "Hello");
     await p.evaluate(() => { const b = document.querySelector("#cf button[type=submit],#cf .btn[type=submit]"); if (b) b.click(); });
     await p.waitForTimeout(2500);
-    const again = await p.$("[data-quote]");
+    const again = await p.$('#p-thanksm a[href="/#bk"]');
     info.hasAgainLink = !!again && await again.isVisible();
     if (again && info.hasAgainLink) {
       await again.click(); await p.waitForTimeout(2500);
@@ -258,6 +257,37 @@ const json = (route, body, status = 200) => route.fulfill({ status, contentType:
     out.flows["contact send"].errors = [...new Set(errs)];
     await ctx.close();
   }
+  // 6. a quote from Home where the first reply is lost: the form keeps everything, the second try reuses the same ID, and one email goes out
+  {
+    const { ctx, p, errs } = await fresh(); const saved = {}; let posts = 0, sends = 0;
+    await p.route("**/api/requests**", async r => {
+      const q = r.request(), id = q.url().split("/requests/")[1];
+      if (q.method() === "GET") return saved[id] ? json(r, saved[id]) : json(r, { error: "x" }, 404);
+      const b = q.postDataJSON(); posts++;
+      saved[b.ref] = { ref: b.ref, created: 1, updated: 1, exp: 4102444800000, trip: b.trip, contact: b.contact, message: b.message || "", unsent: true, change: false };
+      return posts === 1 ? r.abort() : json(r, saved[b.ref]);
+    });
+    await p.route("**/api/send", r => { sends++; const b = r.request().postDataJSON(); if (saved[b.ref]) saved[b.ref].unsent = false; return json(r, { sent: true }); });
+    await p.goto(base + "/#bk", { waitUntil: "load" }); await p.waitForTimeout(1500);
+    await p.evaluate(() => { document.getElementById("cnn").click(); document.getElementById("fa").value = "New York (JFK)"; document.getElementById("fb").value = "London (LHR)"; });
+    await pickDates(p);
+    for (const [id, v] of [["bfn", "Test"], ["bln", "Person"], ["bem", "test@example.com"], ["bph", "2125550106"]]) await p.fill("#" + id, v);
+    await p.click(".bkgo"); await p.waitForTimeout(1500);
+    const first = await p.evaluate(() => ({ hash: location.hash, name: document.getElementById("bfn").value, ref: document.getElementById("ty-id").textContent }));
+    await p.click(".bkgo"); await p.waitForTimeout(2000);
+    out.flows["quote with a lost reply"] = { first, posts, sends, ids: Object.keys(saved).length, hash: await p.evaluate(() => location.hash), shown: await p.evaluate(() => document.getElementById("ty-id").textContent) === Object.keys(saved)[0], errors: [...new Set(errs)] };
+    await ctx.close();
+  }
   console.log(JSON.stringify(out, null, 1));
+  // What must hold, whatever else changed: printed and returned as a failure
+  const F = out.flows, lost = F["quote with a lost reply"], must = {
+    "no script errors on any page": Object.values(out.pages).every(x => !(x.errors || []).length),
+    "one heading per page": Object.values(out.pages).every(x => x.visibleH1.length === 1),
+    "an airline fare is quoted in place": /^\/airlines\//.test((F["airline quote handoff"].afterSubmit || {}).path || ""),
+    "a message reaches its thank-you page": F["contact send"].visible.join() === "p-thanksm",
+    "a lost reply keeps the form and shows no ID": lost.first.name === "Test" && lost.first.hash !== "#thanks" && !lost.first.ref,
+    "the second try gives one request and one email": lost.ids === 1 && lost.sends === 1 && lost.hash === "#thanks" && lost.shown,
+  };
+  for (const [k, v] of Object.entries(must)) if (!v) { console.error("FAIL  " + k); process.exitCode = 1; }
   await browser.close(); srv.close();
 })().catch(e => { console.error(e); process.exit(1); });

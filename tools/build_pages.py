@@ -11,7 +11,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "public_ht
 SITE = "https://flyfirstclass.com"
 PATHS = {"home": "/", "about": "/about/", "services": "/services/", "listings": "/routes/",
          "contact": "/contact/", "manage": "/manage-booking/", "terms": "/terms/", "privacy": "/privacy-policy/"}
-CRUMB = {"about": "About", "services": "Services", "listings": "Listings", "contact": "Contact", "manage": "Manage Booking",
+CRUMB = {"about": "About", "services": "Services", "listings": "Routes", "contact": "Contact", "manage": "Manage Booking",
          "terms": "Terms of Service", "privacy": "Privacy Policy"}
 NOINDEX = {"manage"}   # a tool page, not content: kept out of search results and out of sitemap.xml
 src = open(os.path.join(ROOT, "index.html"), encoding="utf-8").read()
@@ -39,7 +39,7 @@ def air_static(a):
     n, slug = a[0], a[1]
     x = AIRX.get(slug, {})
     h = []
-    h.append('<div class="w"><nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/routes/">Listings</a> / <span>%s</span></nav>' % E(n))
+    h.append('<div class="w"><nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/routes/">Routes</a> / <span>%s</span></nav>' % E(n))
     h.append("<h1>%s</h1>" % E(x.get("h") or n + " in business and first class."))
     h.append("<p>Business and first class fares on %s up to 70%% off market airfares, arranged by an advisor with 20+ years of experience.</p>" % E(n))
     if x.get("h"):
@@ -78,19 +78,20 @@ JKEYS = [jkey(x) for x in JS_PARTS]
 def only(*keep):
     """The set of blocks to leave out of a page's script: every block except those whose name starts with one of `keep`."""
     return {k for k in JKEYS if k and not any(k.startswith(x) for x in keep)}
-CORE = ("head", "Bot checks", "Route data", "Newsletter", "Cookie and privacy", "Analytics", "Reference IDs", "Accepted cards", "Listings menu")
+INFO = ("head", "Bot checks", "Shared helpers", "Newsletter", "Cookie and privacy", "Accepted cards", "Airlines menu")   # every page
+CORE = INFO + ("Route data", "Analytics", "Reference IDs")   # pages where a quote is asked for, sent or looked up
 BOOK = ("Booking tabs", "Airport fields", "Dropdown wiring", "Date helpers", "Date calendar", "Passenger count helpers", "Passengers panel",
         "Booking request", "Stops on the booking page", "Fill the booking block", "Request-a-quote")   # the booking block: used by Home, the airline pages (quote box) and Listings (picking a route)
 TYPES = {
     "home": (set(), BOOT_LINE, None),
-    "about": (only(*CORE), boot(), set()),
-    "services": (only(*CORE), boot(), set()),
+    "about": (only(*INFO), boot(), set()),
+    "services": (only(*INFO), boot(), set()),
     "listings": (only(*CORE, *BOOK, "Listings (routes near", "Listings rows", "Destination photo cache", "Listings filter chips", "Stops: filter", "Partner airline row", "Route shortcuts"), boot(True, True), {"home"}),
     "manage": (only(*CORE, "Manage booking side panel", "Modify request", "Manage Booking page", "Request History", "Airport fields", "Date helpers", "Passenger count helpers", "Phone: validation"), boot(), set()),
     "contact": (only(*CORE, "Booking request and receipt", "Phone: validation", "Quote options", "Contact submit", "Contact page", "FAQ data", "Thank-you", "Modify request", "Manage Booking page", "Airport fields", "Date helpers", "Passenger count helpers"), boot(False, True, contact=True), {"thanks", "thanksm"}),
     "airline": (only(*CORE, *BOOK, "Phone: validation", "Quote options", "One-step quote", "FAQ data", "Partner airline row", "Quote box", "Airline landing", "Listings (routes near", "Destination photo cache"), boot(True, True, False, True), {"home"}),
-    "terms": (only(*CORE, "Legal pages"), boot(), set()),
-    "privacy": (only(*CORE, "Legal pages"), boot(), set()),
+    "terms": (only(*INFO, "Legal pages"), boot(), set()),
+    "privacy": (only(*INFO, "Legal pages"), boot(), set()),
 }
 def bundle(kind):
     drop, boot, _ = TYPES.get(kind, (set(), BOOT_LINE, set()))
@@ -165,7 +166,7 @@ def routes_static():
         rt.setdefault(o, {})[d] = a; rt.setdefault(d, {})[o] = a
     o, ocity = "LHR", "London"
     def logo(n):
-        return '<img class="alg" src="https://pics.avs.io/200/60/%s.png" alt="%s" title="%s" data-c="%s" loading="lazy" onerror="lgE(this)">' % (airc[n], E(n), E(n), airc[n]) if n in airc else '<span class="alt">%s</span>' % E(n)
+        return '<img class="alg" src="https://pics.avs.io/200/60/%s.png" alt="%s" width="200" height="60" data-c="%s" loading="lazy" decoding="async" onerror="lgE(this)">' % (airc[n], E(n), airc[n]) if n in airc else '<span class="alt">%s</span>' % E(n)
     def logos(names):
         if len(names) <= lmax:
             return "".join(logo(n) for n in names)
@@ -182,7 +183,7 @@ def routes_static():
         cabins = ([("First", f)] if f else []) + [("Business", [al[x] for x in c])]
         img = ('<img src="https://images.unsplash.com/photo-%s?auto=format&fit=crop&w=700&q=70" width="700" height="450" decoding="async" alt="%s city view" loading="lazy" onerror="this.remove()">' % (pic[k], E(city))) if k in pic else ""
         sx = '<span class="sx dr">Direct</span>' if not stops else '<button type="button" class="mo stb" aria-expanded="false">Show Stops</button><span class="sx" hidden>1 stop</span>'
-        cards.append('<article class="lr"><div class="im" data-c="%s" data-i="%s">%s<div class="tags">%s</div></div><div class="rb"><div><h3>%s to %s</h3><p>%s to %s</p><p class="sp">Example route &middot; %s</p></div><div class="rcab">%s</div><button class="btn sm go" type="button" data-from="%s (%s)" data-to="%s (%s)">Ask about this route</button></div></article>' % (
+        cards.append('<article class="lr"><div class="im" data-c="%s" data-i="%s">%s<div class="tags">%s</div></div><div class="rb"><div><h3>%s to %s</h3><p>%s to %s</p><p class="sp">Example route &middot; %s</p></div><div class="rcab">%s</div><div class="rba"><button class="btn sm" type="button" data-from="%s (%s)" data-to="%s (%s)">Ask About This Route</button></div></div></article>' % (
             E(city), k, img, "".join("<span>%s</span>" % n for n, _ in cabins), o, k, E(ocity), E(city), sx,
             "".join('<div><b>%s</b><span class="lgs">%s</span></div>' % (n, logos(names)) for n, names in cabins),
             E(ocity), o, E(city), k))
@@ -206,6 +207,7 @@ def finish(s, kind, slug=None):
     s = sub1(r"/assets/js/home\.js\?v=\w+", write_bundle(kind), s)
     if kind not in ("contact", "manage", "airline"):   # the phone-number library is only needed where a phone number is typed
         s = re.sub(r'<script src="https://cdn\.jsdelivr\.net/npm/libphonenumber-js[^>]*></script>\n', "", s)
+    s = re.sub(r'<script>document\.addEventListener\("DOMContentLoaded",function\(\)\{var B=document\.querySelector\(\'\.a-bandimg\'\).*?</script>\n', "", s, flags=re.S)   # the skyline photo is on Home only
     if TYPES.get(kind, (0, 0, None))[2] is not None:
         s = strip_pages(s, kind, TYPES[kind][2])
         if "home" in TYPES[kind][2]:
@@ -228,6 +230,7 @@ try:
     import rjsmin
 except ImportError:
     rjsmin = None
+    print("note: rjsmin is not installed, so the page scripts are written unminified (pip install rjsmin rcssmin)")
 def plain_css_min(css):
     """Comments and spare spaces out; strings and url(...) are left alone."""
     out, i, n = [], 0, len(css)
@@ -320,7 +323,7 @@ def make_air(a):
         if len(d) <= 155: break   # same steps as airDesc() in app.js: only as many as the name needs
         d = d.replace(old_, new_)
     u = "%s/airlines/%s/" % (SITE, slug)
-    s = page(t, d, u, [("Listings", SITE + "/routes/"), (E(n), u)], "airline")
+    s = page(t, d, u, [("Routes", SITE + "/routes/"), (E(n), u)], "airline")
     return finish(sub1(r'<div id="air-root"></div>', '<div id="air-root">%s</div>' % air_static(a), s), "airline", slug)
 
 # Home is index.html itself: it points at its own bundle and stylesheet with their fingerprints

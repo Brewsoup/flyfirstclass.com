@@ -30,7 +30,7 @@ const SIZES = { desktop: { width: 1280, height: 900 }, phone: { width: 390, heig
       await p.goto(base + u, { waitUntil: "load" });
       await p.waitForTimeout(1800);
       await p.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
-      await p.evaluate(() => { const c = document.getElementById("cnb"); if (c) c.hidden = true; if (window.__revealAll) window.__revealAll(); });
+      await p.evaluate(() => { const c = document.getElementById("cnb"); if (c) c.hidden = true; });
       await p.waitForTimeout(400);
       const name = (u === "/" ? "home" : u.replace(/\//g, "_").replace(/^_|_$/g, "")) + "." + sn + ".png";
       await p.screenshot({ path: path.join(OUT, name), fullPage: true });

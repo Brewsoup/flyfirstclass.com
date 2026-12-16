@@ -72,7 +72,6 @@ function scan() {
       await p.goto(base + u, { waitUntil: "load" });
       await p.waitForTimeout(1800);
       await p.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important}" });
-      await p.evaluate(() => { if (window.__revealAll) window.__revealAll(); });
       const res = await p.evaluate(scan);
       for (const r of res) { const k = r.kind + "|" + r.sel + "|" + r.fg + "|" + (r.bg || "") + "|" + (r.ratio || ""); (all[k] = all[k] || { ...r, where: [] }).where.push(name + " " + u); }
       await ctx.close();

@@ -1,11 +1,11 @@
 {
  "/": {
   "date": "2026-12-16",
-  "hash": "ac839049803b"
+  "hash": "671e32991be2"
  },
  "/about/": {
-  "date": "2026-11-30",
-  "hash": "481b3694dc50"
+  "date": "2026-12-16",
+  "hash": "3839b81860d6"
  },
  "/airlines/air-france/": {
   "date": "2026-10-27",
@@ -80,20 +80,20 @@
   "hash": "a3820d4dae3a"
  },
  "/contact/": {
-  "date": "2026-11-30",
-  "hash": "7f5b3867d8bc"
+  "date": "2026-12-16",
+  "hash": "982a4c9c344d"
  },
  "/privacy-policy/": {
   "date": "2026-12-09",
   "hash": "13de17d64b4b"
  },
  "/routes/": {
-  "date": "2026-11-30",
-  "hash": "470f8540c794"
+  "date": "2026-12-16",
+  "hash": "00c1e5f0a9f6"
  },
  "/services/": {
-  "date": "2026-11-30",
-  "hash": "3f93b6b9597d"
+  "date": "2026-12-16",
+  "hash": "8e57a514e77d"
  },
  "/terms/": {
   "date": "2026-11-30",

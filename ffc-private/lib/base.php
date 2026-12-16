@@ -79,6 +79,7 @@ function cload($f, $def = []) {
     if ($s === false && in_array($f, KEEP_FILES, true)) { clearstatcache(true, $p); if (is_file($p)) throw store_busy($f, 'exists but could not be read'); }
     if ($s === false || $s === '') return $def;
     $j = json_decode($s, true);
+    if (!is_array($j) && in_array($f, KEEP_FILES, true)) throw store_busy($f, 'is damaged');      // "try again", never "no such request"; the next save sets the file aside
     return $j === null ? $def : $j;
 }
 function csave($f, $o) {
@@ -114,7 +115,15 @@ function store_rescue($f) {
     if ($s === false || $s === '' || is_array(json_decode($s, true))) return;
     $to = $p . '.damaged-' . gmdate('Ymd-His');
     if (!@rename($p, $to)) throw store_busy($f, 'is damaged and could not be set aside');
+    @touch($to);      // its 6 months start now (qpurge)
     logm('[store] ' . $f . ' was damaged; the old copy is kept as ' . basename($to));
+}
+// One holder at a time for as long as the work takes; let go by itself when the request ends, however it ends. False when someone else has it.
+function hold($name) {
+    $d = cdir() . '/locks'; if (!is_dir($d)) @mkdir($d, 0755, true);
+    $h = @fopen($d . '/' . preg_replace('/[^A-Za-z0-9_.-]/', '_', $name) . '.hold', 'c');
+    if (!$h || !flock($h, LOCK_EX | LOCK_NB)) return false;
+    $GLOBALS['HELD'][] = $h; return true;
 }
 // Short-lived claims ("someone is already fetching this"), as files. A claim older than $stale seconds is ignored.
 function claim($name, $kind = 'visitor', $stale = 150) {

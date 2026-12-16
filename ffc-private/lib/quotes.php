@@ -89,14 +89,16 @@ function trip_check($t) {
     if (count($via) > 4) { $bad[] = 'route'; $msg[] = 'up to 5 destinations'; }
     else foreach (array_merge([$t['from'] ?? '', $t['to'] ?? ''], $via) as $p) {
         $p = qs($p); if ($p === '') continue;
-        $id = preg_match('/\(([A-Z]{3})\)\s*$/', $p, $m) ? $m[1] : mb_strtolower($p);
+        $id = preg_match('/(?:^|\()([A-Z]{3})\)?$/i', $p, $m) ? strtoupper($m[1]) : mb_strtolower($p);
         if ($id === $prev) { $bad[] = 'route'; $msg[] = 'two different airports for each flight'; break; }
         $prev = $id;
     }
     return $bad ? ['error' => 'Please enter ' . implode(' and ', $msg) . '.', 'fields' => $bad] : null;
 }
 function quote_has_trip($b) { $t = qTrip($b['trip'] ?? null); return $t['from'] !== '' && $t['to'] !== ''; }
-function qOut($r) { return ['ref' => $r['ref'], 'created' => $r['created'], 'updated' => $r['updated'], 'expires' => $r['exp'], 'exp' => $r['exp'], 'trip' => $r['trip'], 'contact' => $r['contact'], 'message' => $r['message'], 'unsent' => !empty($r['pend']), 'change' => !empty($r['sent'])]; }      // unsent: the team has not been emailed this version yet; change: it was emailed an earlier one
+// Requests edited before this was tracked may or may not have been emailed: they count as unsent, so the customer can send them.
+function q_old_edit($r) { return !isset($r['pend']) && !isset($r['sent']) && ($r['src'] ?? '') !== 'team' && $r['updated'] > $r['created']; }
+function qOut($r) { return ['ref' => $r['ref'], 'created' => $r['created'], 'updated' => $r['updated'], 'expires' => $r['exp'], 'exp' => $r['exp'], 'trip' => $r['trip'], 'contact' => $r['contact'], 'message' => $r['message'], 'unsent' => !empty($r['pend']) || q_old_edit($r), 'change' => !empty($r['sent']) || q_old_edit($r)]; }      // unsent: the team has not been emailed this version yet; change: it was emailed an earlier one
 function body_json() {                 // the JSON body of a request (up to 30,000 bytes)
     $s = file_get_contents('php://input', false, null, 0, 30001);
     if ($s !== false && strlen($s) > 30000) throw fail('Request too large', 413);
@@ -130,6 +132,7 @@ function miss_add($ip) { limit_hit($ip . ':miss', 1000000000, 600000); }
 
 // ---------- Requests ----------
 function qpurge() {
+    foreach ((array)@glob(cdir() . '/locks/*.hold') as $p) if (time() - (int)@filemtime($p) > 86400) @unlink($p);
     foreach ((array)@glob(cdir() . '/*.damaged-*') as $p) if (time() - (int)@filemtime($p) > QTTL / 1000) @unlink($p);      // set-aside copies follow the same 6 months
     return cupdate('requests.json', [], function (&$QR) { $n = now_ms(); $c = 0; foreach ($QR as $k => $r) if (!$r || ($r['exp'] ?? 0) <= $n) { unset($QR[$k]); $c++; } return $c; });
 }
@@ -139,16 +142,23 @@ function q_find($ref) {                // the stored request, or null if unknown
     $QR = cload('requests.json', []); $r = $QR[$ref] ?? null;
     return ($r && $r['exp'] > now_ms()) ? $r : null;
 }
+function q_rev($r) { return max(now_ms(), ($r['updated'] ?? 0) + 1); }      // every saved version has its own number, even two in the same millisecond
 // Safe to repeat: when the reply to a first try was lost, the page sends the same proposed ID again and the same person gets that record back, not a second one.
+// Corrected details replace it only while nobody has edited or been emailed it; after that they are a new request, so nothing newer is ever rolled back.
 function q_create($b) {
     return cupdate('requests.json', [], function (&$QR) use ($b) {
-        $n = now_ms(); $want = strtoupper(qs($b['ref'] ?? null, 20)); $c = qWho($b['contact'] ?? null); $was = $QR[$want] ?? null;
-        if ($was && $c['email'] !== '' && $n - $was['created'] < 86400000 && strtolower($was['contact']['email'] ?? '') === strtolower($c['email'])) {
-            $QR[$want] = ['updated' => $n, 'exp' => $n + QTTL, 'trip' => qTrip($b['trip'] ?? null), 'contact' => $c, 'message' => qm2($b['message'] ?? null), 'pend' => true] + $was;
-            return qOut($QR[$want]);
+        $n = now_ms(); $want = strtoupper(qs($b['ref'] ?? null, 20)); $was = $QR[$want] ?? null;
+        $new = ['trip' => qTrip($b['trip'] ?? null), 'contact' => qWho($b['contact'] ?? null), 'message' => qm2($b['message'] ?? null)];
+        $fp = md5(json_encode($new));
+        if ($was && $new['contact']['email'] !== '' && $n - $was['created'] < 86400000 && strtolower($was['contact']['email'] ?? '') === strtolower($new['contact']['email'])) {
+            if (($was['fp'] ?? '') === $fp) return qOut($was);
+            if (!empty($was['pend']) && empty($was['sent']) && empty($was['ed'])) {
+                $u = q_rev($was); $QR[$want] = $new + ['fp' => $fp, 'updated' => $u, 'exp' => $u + QTTL] + $was;
+                return qOut($QR[$want]);
+            }
         }
-        $r = ($want !== '' && preg_match(QREF, $want) && !isset($QR[$want])) ? $want : qnew($QR);
-        $QR[$r] = ['ref' => $r, 'created' => $n, 'updated' => $n, 'exp' => $n + QTTL, 'trip' => qTrip($b['trip'] ?? null), 'contact' => $c, 'message' => qm2($b['message'] ?? null), 'newsletter' => !empty($b['newsletter']), 'pend' => true];
+        $r = ($want !== '' && preg_match(QREF, $want) && !$was) ? $want : qnew($QR);
+        $QR[$r] = ['ref' => $r, 'created' => $n, 'updated' => $n, 'exp' => $n + QTTL] + $new + ['newsletter' => !empty($b['newsletter']), 'pend' => true, 'fp' => $fp];
         foreach ($QR as $k => $x) if (($x['exp'] ?? 0) <= $n) unset($QR[$k]);        // expired ones are dropped as new ones arrive
         return qOut($QR[$r]);
     });
@@ -160,16 +170,18 @@ function q_update($ref, $b) {
         if (!isset($QR[$ref])) return null;
         $r = $QR[$ref]; q_fresh($b, $r);
         if (empty($r['pend'])) $r['sent'] = 1;
+        $r['ed'] = 1;
         if (!empty($b['trip'])) $r['trip'] = qTrip($b['trip']);
         if (!empty($b['contact'])) $r['contact'] = qWho($b['contact']);
         if (isset($b['message']) && is_string($b['message'])) $r['message'] = qm2($b['message']);
-        $r['updated'] = now_ms(); $r['exp'] = $r['updated'] + QTTL; $r['pend'] = true;
+        $r['updated'] = q_rev($r); $r['exp'] = $r['updated'] + QTTL; $r['pend'] = true;
         $QR[$ref] = $r;
         return qOut($r);
     });
 }
 // The team has been emailed this version. A change saved while the email was going out stays marked as unsent.
+// shortcut: if the file stays locked through both tries the request still says "unsent", and sending it again gives the team a second copy.
 function q_sent($ref, $updated) {
-    try { cupdate('requests.json', [], function (&$QR) use ($ref, $updated) { if (isset($QR[$ref]) && $QR[$ref]['updated'] === $updated) { unset($QR[$ref]['pend']); $QR[$ref]['sent'] = 1; } }); }
-    catch (Throwable $e) { logm('[mail] ' . $ref . ' was sent but could not be marked: ' . $e->getMessage()); }
+    $mark = function (&$QR) use ($ref, $updated) { if (isset($QR[$ref])) { $QR[$ref]['sent'] = 1; if ($QR[$ref]['updated'] === $updated) unset($QR[$ref]['pend']); } };
+    for ($i = 0; $i < 2; $i++) { try { return cupdate('requests.json', [], $mark); } catch (Throwable $e) { logm('[mail] ' . $ref . ' was sent but could not be marked: ' . $e->getMessage()); } }
 }

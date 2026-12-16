@@ -4,7 +4,7 @@ $dir = sys_get_temp_dir() . '/ffc-check-' . getmypid(); mkdir($dir);
 foreach (['CACHE_DIR' => $dir, 'BOT_GUARD' => 'off', 'ADMIN_KEY' => 'check', 'MAIL_TO' => 'team@example.com', 'MAIL_FROM' => 'site@example.com', 'CUSTOMER_CONFIRMATION' => 'on'] as $k => $v) putenv("$k=$v");
 define('FFC_PRIVATE', realpath(__DIR__ . '/../ffc-private'));
 require FFC_PRIVATE . '/core.php';
-register_shutdown_function(function () use ($dir) { foreach (array_merge(glob($dir . '/*'), [$dir . '/.htaccess']) as $f) @unlink($f); @rmdir($dir); });
+register_shutdown_function(function () use ($dir) { foreach (array_merge(glob($dir . '/*.*'), glob($dir . '/locks/*'), [$dir . '/.htaccess']) as $f) @unlink($f); @rmdir($dir . '/locks'); @rmdir($dir); });
 $bad = 0;
 function ok($what, $pass) { global $bad; echo $pass ? 'ok    ' : 'FAIL  ', $what, "\n"; if (!$pass) $bad++; }
 function status_of($fn) { try { $fn(); return 0; } catch (ApiError $e) { return $e->status; } }
@@ -29,16 +29,26 @@ ok('a sixth destination is refused, not dropped', fields(['via' => ['A', 'B', 'C
 // Saving, repeating and marking as sent
 $a = q_create(['ref' => 'FFC-ABCDEFGH', 'trip' => $trip, 'contact' => $who]);
 $b = q_create(['ref' => 'FFC-ABCDEFGH', 'trip' => ['adults' => 3] + $trip, 'contact' => $who]);
-ok('repeating a create gives the same record, updated', $b['ref'] === $a['ref'] && $b['trip']['adults'] === 3 && count(cload('requests.json')) === 1);
+ok('repeating a create before it was sent gives the same record, corrected', $b['ref'] === $a['ref'] && $b['trip']['adults'] === 3 && count(cload('requests.json')) === 1);
 $c = q_create(['ref' => 'FFC-ABCDEFGH', 'trip' => $trip, 'contact' => ['email' => 'other@example.com'] + $who]);
 ok('someone else asking for a taken ID gets a new one', $c['ref'] !== $a['ref'] && q_find($a['ref'])['contact']['email'] === $who['email']);
 ok('a new request is unsent', qOut(q_find($a['ref']))['unsent'] === true);
 q_sent($a['ref'], q_find($a['ref'])['updated']);
 ok('after the email it is sent', qOut(q_find($a['ref']))['unsent'] === false);
-$old = q_find($a['ref'])['updated']; usleep(2000); q_update($a['ref'], ['trip' => $trip]); q_sent($a['ref'], $old);
+$old = q_find($a['ref'])['updated']; q_update($a['ref'], ['trip' => $trip]); q_sent($a['ref'], $old);
 ok('a change made while the email goes out stays unsent', qOut(q_find($a['ref']))['unsent'] === true);
 ok('a change after sending is marked as a change', qOut(q_find($a['ref']))['change'] === true && qOut(q_find($c['ref']))['change'] === false);
 ok('an edit from an out-of-date page is refused', status_of(function () use ($a, $old, $trip) { q_update($a['ref'], ['updated' => $old, 'trip' => $trip]); }) === 409);
+ok('two saves in the same millisecond get different versions', q_find($a['ref'])['updated'] > $old);
+$z = q_create(['ref' => 'FFC-ZZZZZZZZ', 'trip' => $trip, 'contact' => $who]); q_update($z['ref'], ['trip' => ['adults' => 5] + $trip]);
+$y = q_create(['ref' => 'FFC-ZZZZZZZZ', 'trip' => $trip, 'contact' => $who]);
+ok('a late copy of the first try never undoes an edit', $y['ref'] === $z['ref'] && q_find($z['ref'])['trip']['adults'] === 5);
+$y = q_create(['ref' => 'FFC-ZZZZZZZZ', 'trip' => ['adults' => 1] + $trip, 'contact' => $who]);
+ok('different details after an edit become a new request', $y['ref'] !== $z['ref'] && q_find($z['ref'])['trip']['adults'] === 5);
+$v = q_find($z['ref'])['updated']; q_update($z['ref'], ['message' => 'B']); q_sent($z['ref'], $v); $x = qOut(q_find($z['ref']));
+ok('a change saved during the first email is unsent, and counts as a change', $x['unsent'] && $x['change']);
+ok('JFK and New York (JFK) are the same airport', fields(['to' => 'jfk', 'via' => []] + $trip) === 'route');
+ok('only one sender at a time', hold('t') && !hold('t'));
 
 // The two emails
 $p = ['trip' => $trip, 'contact' => $who, 'kind' => 'new', 'consent' => false, 'localTime' => 'LOCALTIME', 'tz' => 'Zone/Secret', 'env' => ['tz' => 'Zone/Secret']];
@@ -55,7 +65,8 @@ $h = fopen("$dir/requests.json.lock", 'c'); flock($h, LOCK_EX); $h2 = fopen("$di
 ok('a busy store answers 503 and nothing is written', status_of(function () use ($a) { q_update($a['ref'], ['message' => 'x']); }) === 503 && file_get_contents("$dir/requests.json") === $before);
 ok('a busy counter does not stop the visitor', limit_hit('check', 5, 1000) === true);
 flock($h, LOCK_UN); flock($h2, LOCK_UN);
-file_put_contents("$dir/requests.json", substr($before, 0, 100));
+file_put_contents("$dir/requests.json", substr($before, 0, 100)); touch("$dir/requests.json", time() - 300 * 86400);
+ok('a damaged store says try again, not unknown reference', status_of(function () use ($a) { q_find($a['ref']); }) === 503);
 $d = q_create(['trip' => $trip, 'contact' => $who]); $kept = glob("$dir/requests.json.damaged-*");
 ok('a damaged store is set aside untouched and new requests still save', q_find($d['ref']) && $kept && file_get_contents($kept[0]) === substr($before, 0, 100));
 

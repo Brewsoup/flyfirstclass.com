@@ -165,13 +165,15 @@ function dispatch() {
             $loc = ($b['consent'] ?? null) === true ? ip_location() : null;
             $own = $kind === 'new' || $kind === 'chg';
             if ($own) {                 // two taps or two tabs: one email for each version of a request
-                if (!claim('send-' . $ref, 'send', 60)) json_out(409, ['error' => 'This request is already being sent.', 'sending' => true]);
+                if (!hold('send-' . $ref)) json_out(409, ['error' => 'This request is already being sent.', 'sending' => true]);
                 $rec = q_find($ref); q_fresh($b, $rec);
-                if (isset($b['updated']) && empty($rec['pend'])) json_out(200, ['sent' => true, 'ref' => $ref]);
+                if (empty($rec['pend']) && !empty($rec['sent'])) json_out(200, ['sent' => true, 'ref' => $ref]);
+                $b['trip'] = $rec['trip']; $b['contact'] = $rec['contact'];              // the email always says what is saved, whatever an old page sends
+                if (isset($rec['pend'])) $b['kind'] = empty($rec['sent']) ? 'new' : 'chg';   // the first email is the quote request, even if it was edited before it got through
             }
             $via = send_mail(quote_mail($b, $ref, $loc));
-            limit_hit($sk, 1000000000, 86400000);
             if ($own) q_sent($ref, $rec['updated']);
+            limit_hit($sk, 1000000000, 86400000);
             logm('[mail] ' . $ref . ' sent (' . $via . ')');
             // The thank-you email to the visitor (confirm.php): only for a new quote request that names a route. It is sent after the reply below,
             // and nothing that goes wrong with it can change what the visitor sees.
@@ -215,7 +217,7 @@ function dispatch() {
                 $ck = quote_check($nb, quote_has_trip($nb)) ?: trip_check($nb['trip'] ?? null);
                 if ($ck) { logm('[request] refused: ' . implode(',', $ck['fields'])); json_out(422, $ck + ['invalid' => true]); }
                 $made = q_create($nb);
-                $nh = !empty($nb['newsletter']) ? nl_from_quote($made['contact']) : '';       // the "subscribe me" tick-box on the quote form
+                $nh = !empty($nb['newsletter']) ? nl_try($made['contact']) : '';       // the "subscribe me" tick-box on the quote form
                 $na = $nh === '' && empty($nb['newsletter']) && !empty($nb['nlAuto']);         // no tick-box shown: the visitor's region joins automatically (checked here again)
                 if ($nh !== '' || $na) json_out_then(200, $made, function () use ($nh, $na, $made) { if ($na) $nh = nl_auto_quote($made['contact']); if ($nh !== '') nl_sync_one($nh); });
                 json_out(200, $made);
@@ -229,7 +231,7 @@ function dispatch() {
                 if ($ck) json_out(422, $ck + ['invalid' => true]);
                 $r = q_update($ref, $ub);
                 if (!$r) { miss_add($ip); json_out(404, ['error' => 'No request found for that reference ID.']); }
-                $nh = !empty($ub['newsletter']) ? nl_from_quote($r['contact'] ?? []) : '';      // the newsletter box ticked while changing a request
+                $nh = !empty($ub['newsletter']) ? nl_try($r['contact'] ?? []) : '';      // the newsletter box ticked while changing a request
                 if ($nh !== '') json_out_then(200, $r, function () use ($nh) { nl_sync_one($nh); });
                 json_out(200, $r);
             }

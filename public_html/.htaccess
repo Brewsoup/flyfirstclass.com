@@ -25,6 +25,9 @@ RewriteRule ^robots\.txt$ robots-test.txt [L]
 RewriteCond %{THE_REQUEST} \s/(.*/)?index\.html[\s?]
 RewriteRule ^(.*/)?index\.html$ /$1 [R=301,L]
 
+# /airlines/ has no page of its own: the airlines are listed on Routes and in the menu
+RewriteRule ^airlines/?$ /routes/ [R=301,L]
+
 # Old WordPress addresses: permanent redirects to the matching new page (keeps search ranking)
 RewriteRule ^fly-first-class-reviews/?$ /about/ [R=301,L]
 RewriteRule ^(fly-first-class-booking-help|fly-first-class-business-class-gallery)/?$ /services/ [R=301,L]

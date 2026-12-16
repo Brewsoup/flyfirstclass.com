@@ -769,8 +769,15 @@ if(document.getElementById("nlh"))nlMount($("nlh"),"home");   // the home page o
 window.NLREADY=1;nlRoute(curRoute());
 // ---- Cookie and privacy choices: nothing optional is collected unless the visitor accepts ----
 let CONSENT=null,ACTKIND="";   // true = accepted, false = declined, null = not chosen yet
-try{const c=JSON.parse(localStorage.getItem("ffc-consent")||"null");if(c&&typeof c.a=="boolean")CONSENT=c.a}catch(e){}
-function setConsent(a){CONSENT=a;try{localStorage.setItem("ffc-consent",JSON.stringify({a,t:Date.now(),v:1}))}catch(e){}$("cnb").hidden=true}
+// v 2: the notice names Google's cookies. An Accept given to the older notice (v 1) did not cover them, so those visitors are asked again; a Decline stands.
+function consentRead(){CONSENT=null;try{const c=JSON.parse(localStorage.getItem("ffc-consent")||"null");if(c&&typeof c.a=="boolean"&&(!c.a||c.v>1))CONSENT=c.a}catch(e){}}
+consentRead();
+function setConsent(a){CONSENT=a;try{localStorage.setItem("ffc-consent",JSON.stringify({a,t:Date.now(),v:2}))}catch(e){}$("cnb").hidden=true;googleConsent()}
+// Tells Google's tags about the choice at once; without an Accept, the cookies they set earlier are removed as well.
+function googleConsent(){const v=CONSENT===true?"granted":"denied";try{gtag("consent","update",{ad_storage:v,ad_user_data:v,ad_personalization:v,analytics_storage:v})}catch(e){}
+ if(CONSENT===true)return;const h=location.hostname.split(".");
+ document.cookie.split("; ").map(c=>c.split("=")[0]).filter(n=>/^_(ga|gid|gat|gcl)/.test(n)).forEach(n=>{const x=n+"=; Max-Age=0; path=/";document.cookie=x;for(let i=0;i<h.length-1;i++)document.cookie=x+"; domain=."+h.slice(i).join(".")})}
+if(CONSENT!==true)googleConsent();
 function fold(o){$("cnd").hidden=!o;$("cnx").setAttribute("aria-expanded",String(o));$("cnx").textContent=o?"Show Less":"Read More"}
 $("cnx").onclick=()=>fold($("cnd").hidden);
 function showConsent(){fold(false);$("cns").textContent=CONSENT===null?"":"Your current choice: "+(CONSENT?"Accepted":"Declined")+".";$("cnb").hidden=false}
@@ -781,8 +788,7 @@ if(CONSENT===null)showConsent();document.body.classList.toggle("cn-on",!$("cnb")
 // A box or button that the notice would cover is moved above it when it gets the focus
 document.addEventListener("focusin",e=>{const b=$("cnb");if(b.hidden||b.contains(e.target))return;const r=e.target.getBoundingClientRect();if(r.height<innerHeight/2&&r.bottom>innerHeight-b.offsetHeight-8)scrollBy({top:r.bottom-(innerHeight-b.offsetHeight)+24,behavior:"instant"})});
 // A choice made in another tab counts here too
-const consentRead=()=>{try{const c=JSON.parse(localStorage.getItem("ffc-consent")||"null");CONSENT=c&&typeof c.a=="boolean"?c.a:null}catch(e){}};
-addEventListener("storage",e=>{if(e.key!=="ffc-consent"&&e.key!==null)return;consentRead();if(CONSENT!==null)$("cnb").hidden=true});
+addEventListener("storage",e=>{if(e.key!=="ffc-consent"&&e.key!==null)return;consentRead();googleConsent();if(CONSENT!==null)$("cnb").hidden=true});
 // What accepting allows: these details are added to the email we receive when a request is sent (nothing is stored on the site).
 function collectEnv(){const n=navigator,u=n.userAgent||"",ud=n.userAgentData,s=window.screen||{};let m,br;
  if(m=u.match(/(Edg|OPR|Firefox|FxiOS|CriOS)\/([\d.]+)/))br=({Edg:"Edge",OPR:"Opera",Firefox:"Firefox",FxiOS:"Firefox",CriOS:"Chrome"})[m[1]]+" "+m[2].split(".")[0];

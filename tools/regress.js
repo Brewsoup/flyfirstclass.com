@@ -271,6 +271,17 @@ const json = (route, body, status = 200) => route.fulfill({ status, contentType:
     out.flows["newsletter"] = { contact, sent: made.map(m => [!!m.newsletter, !!m.nlAuto]), home: await box("bnl"), errors: [...new Set(errs)] };
     await ctx.close();
   }
+  // 5c. Google's tags are told "denied" before Tag Manager starts, on every page type, and "granted" only after Accept
+  {
+    const told = p => p.evaluate(() => dataLayer.map((x, i) => x[0] === "consent" ? [i, x[1], x[2].ad_storage, x[2].analytics_storage].join(" ") : x["gtm.start"] ? i + " gtm" : "").filter(Boolean));
+    const r = { pages: {} };
+    for (const u of [...PAGES, "/404.html"]) { const { ctx, p } = await fresh(); await p.goto(base + u, { waitUntil: "load" }); await p.waitForTimeout(300); r.pages[u] = (await told(p)).slice(0, 2).join(" | "); await ctx.close(); }
+    const { ctx, p } = await fresh(); await p.goto(base + "/", { waitUntil: "load" }); await p.waitForTimeout(800);
+    await p.evaluate(() => { document.cookie = "_ga=x; path=/"; document.cookie = "_gcl_au=x; path=/"; });
+    await p.click("#cnn"); r.declined = [(await told(p)).pop(), await p.evaluate(() => document.cookie)];
+    await p.click("footer .ckset"); await p.click("#cny"); r.accepted = (await told(p)).pop();
+    out.flows["google consent"] = r; await ctx.close();
+  }
   // 6. a quote from Home where the first reply is lost: the form keeps everything, the second try reuses the same ID, and one email goes out
   {
     const { ctx, p, errs } = await fresh(); const saved = {}; let posts = 0, sends = 0;
@@ -299,6 +310,8 @@ const json = (route, body, status = 200) => route.fulfill({ status, contentType:
     "one heading per page": Object.values(out.pages).every(x => x.visibleH1.length === 1),
     "an airline fare is quoted in place": /^\/airlines\//.test((F["airline quote handoff"].afterSubmit || {}).path || ""),
     "a message reaches its thank-you page": F["contact send"].visible.join() === "p-thanksm",
+    "Google starts without consent on every page": Object.values(F["google consent"].pages).every(x => /^0 default denied denied \| \d gtm$/.test(x)),
+    "Decline clears Google's cookies, only Accept grants": / update denied denied$/.test(F["google consent"].declined[0]) && F["google consent"].declined[1] === "" && / update granted granted$/.test(F["google consent"].accepted),
     "a message does not subscribe anyone": JSON.stringify(F.newsletter.sent) === "[[false,false]]" && F.newsletter.contact.shown && !F.newsletter.contact.note,
     "a quote outside Europe says that it subscribes": !F.newsletter.home.shown && F.newsletter.home.note,
     "a lost reply keeps the form and shows no ID": lost.first.name === "Test" && lost.first.hash !== "#thanks" && !lost.first.ref,

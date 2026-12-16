@@ -89,7 +89,7 @@ function hs_mail($code, $to) {
     $F = CM_FONT;
     $subject = $code . ' is your Fly First Class code';
     $text = implode("\n", ['Your code is ' . $code, '', 'Enter it on the Manage Booking page to see the requests linked to this email address. It works once and expires in 15 minutes.', '',
-        'If you did not ask for it, you can ignore this email. Nobody can see your requests without the code.', '', 'Questions? Call ' . CM_PHONE . ' or email ' . MAIL_INTENDED . '.', '', CM_SITE]);
+        'If you did not ask for it, you can ignore this email. Keep this code and your reference IDs private.', '', 'Questions? Call ' . CM_PHONE . ' or email ' . MAIL_INTENDED . '.', '', CM_SITE]);
     $html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>' . m_esc($subject) . '</title>'
         . '<style>@media (max-width:540px){.out{padding:16px 10px!important}.pad{padding:30px 22px!important}.big{font-size:34px!important;letter-spacing:.2em!important}}</style></head>'
         . '<body style="margin:0;padding:0;background:#efece6">'
@@ -102,7 +102,7 @@ function hs_mail($code, $to) {
         . '<h1 style="margin:26px 0 0;font:300 26px/1.25 ' . $F . ';letter-spacing:-.01em;color:#14181f">Your code to see your requests</h1>'
         . '<p style="margin:8px 0 0;font:400 15px/1.6 ' . $F . ';color:#59616f">Enter this on the Manage Booking page.</p>'
         . '<div class="big" style="margin:24px 0 0;padding:18px 12px;background:#ffffff;border:1px solid #ece6d8;border-radius:10px;font:600 40px/1 ' . $F . ';letter-spacing:.28em;text-indent:.28em;color:#14181f">' . m_esc($code) . '</div>'
-        . '<p style="margin:18px 0 0;font:400 13px/1.6 ' . $F . ';color:#59616f">It works once and expires in 15 minutes.<br>If you did not ask for it, ignore this email. Nobody can see your requests without the code.</p>'
+        . '<p style="margin:18px 0 0;font:400 13px/1.6 ' . $F . ';color:#59616f">It works once and expires in 15 minutes.<br>If you did not ask for it, ignore this email. Keep this code and your reference IDs private.</p>'
         . '<div style="margin:26px 0 0;padding:16px 0 0;border-top:1px solid #ece6d8;font:400 12px/1.6 ' . $F . ';color:#59616f">Questions? Call <a href="tel:' . CM_TEL . '" style="color:#59616f">' . m_esc(CM_PHONE) . '</a> or email <a href="mailto:' . MAIL_INTENDED . '" style="color:#59616f">' . m_esc(MAIL_INTENDED) . '</a><br>'
         . '<a href="' . CM_SITE . '" style="color:#59616f;text-decoration:none">flyfirstclass.com</a></div>'
         . '</td></tr></table></td></tr></table></body></html>';

@@ -72,8 +72,11 @@ function cdir() {
     }
     return $d;
 }
+const KEEP_FILES = ['requests.json', 'subscribers.json', 'trips.json', 'tradj.json'];      // customer records: never overwritten unless they were read and locked first. Everything else can be rebuilt.
+function store_busy($f, $why) { logm('[store] ' . $f . ': ' . $why); return fail('We are busy for a moment and nothing was saved. Please try again.', 503); }
 function cload($f, $def = []) {
-    $s = @file_get_contents(cdir() . '/' . $f);
+    $p = cdir() . '/' . $f; $s = @file_get_contents($p);
+    if ($s === false && in_array($f, KEEP_FILES, true)) { clearstatcache(true, $p); if (is_file($p)) throw store_busy($f, 'exists but could not be read'); }
     if ($s === false || $s === '') return $def;
     $j = json_decode($s, true);
     return $j === null ? $def : $j;
@@ -81,23 +84,37 @@ function cload($f, $def = []) {
 function csave($f, $o) {
     $p = cdir() . '/' . $f;
     $t = $p . '.' . getmypid() . '.' . mt_rand(1000, 9999) . '.tmp';
-    $j = json_encode($o, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
-    if (@file_put_contents($t, $j) === false) throw fail('Could not write ' . $f . ' in the cache folder (check the folder permissions)', 500);
+    $j = json_encode($o, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    if ($j === false) throw fail('Could not encode ' . $f . ': ' . json_last_error_msg(), 500);
+    if (@file_put_contents($t, $j) !== strlen($j)) { @unlink($t); throw fail('Could not write ' . $f . ' in the cache folder (check the folder permissions and free space)', 500); }
     if (!@rename($t, $p)) { @unlink($t); throw fail('Could not save ' . $f, 500); }
 }
-// Reads the latest copy, lets $fn change it (by reference), writes it back. Other requests wait their turn.
+// Reads the latest copy, lets $fn change it (by reference), writes it back. Other requests wait their turn (up to 10 seconds).
+// Without the lock nothing is written: customer records answer "try again"; a counter or cache just skips that one update.
 function cupdate($f, $def, $fn) {
     $h = @fopen(cdir() . '/' . $f . '.lock', 'c');
     $got = false;
     if ($h) { for ($i = 0; $i < 100; $i++) { if (flock($h, LOCK_EX | LOCK_NB)) { $got = true; break; } usleep(100000); } }
+    $keep = in_array($f, KEEP_FILES, true);
     try {
+        if ($keep && !$got) throw store_busy($f, 'lock not free after 10 seconds');
+        if ($keep) store_rescue($f);
         $v = cload($f, $def);
         $ret = $fn($v);
-        csave($f, $v);
+        if ($keep) csave($f, $v);
+        elseif ($got) { try { csave($f, $v); } catch (ApiError $e) { logm('[store] ' . $e->getMessage()); } }
         return $ret;
     } finally {
         if ($h) { if ($got) flock($h, LOCK_UN); fclose($h); }
     }
+}
+// A damaged customer file is set aside under another name (never overwritten) so it can be repaired, and new requests still get through.
+function store_rescue($f) {
+    $p = cdir() . '/' . $f; $s = @file_get_contents($p);
+    if ($s === false || $s === '' || is_array(json_decode($s, true))) return;
+    $to = $p . '.damaged-' . gmdate('Ymd-His');
+    if (!@rename($p, $to)) throw store_busy($f, 'is damaged and could not be set aside');
+    logm('[store] ' . $f . ' was damaged; the old copy is kept as ' . basename($to));
 }
 // Short-lived claims ("someone is already fetching this"), as files. A claim older than $stale seconds is ignored.
 function claim($name, $kind = 'visitor', $stale = 150) {
@@ -149,6 +166,7 @@ function log_tail($n = 25) {
 // ---------- HTTP: many requests at once (curl_multi), each with an optional earliest start time ----------
 // job: url, method (GET, POST, PUT or PATCH), body, headers [], timeout (25), at (earliest start, microtime), id (optional). Returns id => result.
 // result: status (0 = no reply), headers (lower-case names), body, error (string or null)
+function ch_id($ch) { return is_object($ch) ? spl_object_id($ch) : (int)$ch; }      // a cURL handle is a resource in PHP 7.4 and an object from 8.0
 function http_multi(array $jobs) {
     $mh = curl_multi_init();
     $out = []; $queue = []; $active = []; $hdrs = [];
@@ -158,6 +176,7 @@ function http_multi(array $jobs) {
         foreach ($queue as $k => $j) {
             if (($j['at'] ?? 0) > $now) continue;
             $ch = curl_init($j['url']);
+            if (!$ch) { $out[$k] = ['status' => 0, 'headers' => [], 'body' => '', 'error' => 'network error: could not start the request', 'timeout' => false]; unset($queue[$k]); continue; }
             $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => $j['timeout'] ?? 25, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_ENCODING => '',
                 CURLOPT_HTTPHEADER => $j['headers'] ?? [], CURLOPT_USERAGENT => 'FlyFirstClass/' . BUILD,
                 CURLOPT_HEADERFUNCTION => function ($c, $line) use (&$hdrs, $k) { $p = strpos($line, ':'); if ($p > 0) $hdrs[$k][strtolower(trim(substr($line, 0, $p)))] = trim(substr($line, $p + 1)); return strlen($line); }];
@@ -165,18 +184,18 @@ function http_multi(array $jobs) {
             elseif (in_array($j['method'] ?? 'GET', ['PUT', 'PATCH'], true)) { $o[CURLOPT_CUSTOMREQUEST] = $j['method']; $o[CURLOPT_POSTFIELDS] = $j['body'] ?? ''; }   // Mailchimp member updates
             curl_setopt_array($ch, $o);
             curl_multi_add_handle($mh, $ch);
-            $active[spl_object_id($ch)] = [$k];
+            $active[ch_id($ch)] = [$k];
             unset($queue[$k]);
         }
         do { $st = curl_multi_exec($mh, $running); } while ($st === CURLM_CALL_MULTI_PERFORM);
         while ($info = curl_multi_info_read($mh)) {
-            $ch = $info['handle']; $id = spl_object_id($ch);
+            $ch = $info['handle']; $id = ch_id($ch);
             if (!isset($active[$id])) continue;
             [$k] = $active[$id];
             $errno = curl_errno($ch);
             $out[$k] = ['status' => (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE), 'headers' => $hdrs[$k] ?? [], 'body' => (string)curl_multi_getcontent($ch),
                 'error' => $errno ? ($errno === 28 ? 'timed out' : 'network error: ' . curl_error($ch)) : null, 'timeout' => $errno === 28];
-            curl_multi_remove_handle($mh, $ch); curl_close($ch);
+            curl_multi_remove_handle($mh, $ch); if (PHP_VERSION_ID < 80000) curl_close($ch);
             unset($active[$id]);
         }
         if (!$queue && !$active) break;

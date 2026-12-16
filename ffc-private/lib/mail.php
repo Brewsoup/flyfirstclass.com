@@ -120,7 +120,7 @@ function quote_mail($p, $ref, $loc) {
     $KINDS = ['new' => ['New quote request', 'Quote request'], 'adv' => ['Booking enquiry', 'Booking enquiry'], 'chg' => ['Change request', 'Change request'], 'chk' => ['Check-in request', 'Check-in request']];
     $t = qTrip($p['trip'] ?? null); $c = qWho($p['contact'] ?? null); $msg = qm2($p['message'] ?? null);
     $k = $KINDS[$p['kind'] ?? ''] ?? $KINDS['new']; $consent = ($p['consent'] ?? null) === true; $env = $consent ? m_env($p['env'] ?? null) : null;
-    $utc = gmdate('Y-m-d H:i:s') . ' UTC'; $local = qs($p['localTime'] ?? null, 80); $tz = qs($p['tz'] ?? null, 60);
+    $utc = gmdate('Y-m-d H:i:s') . ' UTC'; $local = $consent ? qs($p['localTime'] ?? null, 80) : ''; $tz = $consent ? qs($p['tz'] ?? null, 60) : '';      // the visitor's own time and time zone are optional data
     $name = implode(' ', array_filter([$c['first'], $c['middle'], $c['last']])) ?: 'Not given';
     $route = implode(' > ', array_filter(array_merge([$t['from'], $t['to']], $t['via']))) ?: 'To be confirmed';
     $pax = $t['adults'] ? $t['adults'] . ($t['adults'] === 1 ? ' adult' : ' adults') . ($t['children'] ? ', ' . $t['children'] . ($t['children'] === 1 ? ' child' : ' children') : '') : 'Not given';
@@ -129,7 +129,7 @@ function quote_mail($p, $ref, $loc) {
     $req[] = ['Flexible dates', $t['flex'] ? 'Yes' : 'No'];
     $agent = guard_agent_text(); if ($agent !== '') $req[] = ['Sent by', $agent];
     $rows = [['Request', $req], ['Contact', [['Name', $name], ['Email', $c['email'] ?: 'Not given'], ['Phone', $c['phone'] ?: (guard_agent_text() !== '' ? 'Not given (the AI assistant was asked for one and did not have it)' : 'Not given')], ['Newsletter', !empty($p['newsletter']) ? 'Yes, subscribe' : 'No']]],
-        ['Message', [['', $msg ?: '(no message)']]], ['Sent', [["Visitor's time", $local ? $local . ($tz ? ' (' . $tz . ')' : '') : 'Not given'], ['Server time', $utc]]]];
+        ['Message', [['', $msg ?: '(no message)']]], ['Sent', array_merge($local ? [["Visitor's time", $local . ($tz ? ' (' . $tz . ')' : '')]] : [], [['Server time', $utc]])]];
     if ($env) {
         $hw = array_filter([$env['cores'] ? $env['cores'] . ' CPU cores' : '', $env['memory'] ? 'about ' . $env['memory'] . ' memory' : '', $env['screen'] ? 'screen ' . $env['screen'] . ($env['dpr'] ? ' at ' . $env['dpr'] . 'x' : '') : '', ($env['touch'] && $env['touch'] !== '0') ? $env['touch'] . ' touch points' : '', $env['mobile'] === 'true' ? 'mobile device' : '']);
         $rows[] = ["Visitor location and device (shared with the visitor's consent)", [['Location (from IP address)', $loc['place']], ['IP address', $loc['ip']], ['Browser', $env['browser'] ?: 'Not given'], ['Operating system', $env['os'] ?: 'Not given'], ['Hardware', $hw ? implode(', ', $hw) : 'Not given'], ['Viewport', $env['viewport'] ?: 'Not given'], ['Language', $env['lang'] ?: 'Not given'], ['Time zone', $env['tz'] ?: ($tz ?: 'Not given')], ['User agent', $env['ua'] ?: 'Not given']]];

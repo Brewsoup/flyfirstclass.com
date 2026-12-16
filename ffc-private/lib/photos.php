@@ -157,7 +157,7 @@ function top_list($o) {
     $all = all_dests($o);
     if (count($all) < 5) { expand_once($o); $all = all_dests($o); }
     $have = array_flip($all);
-    $extra = array_values(array_filter(candidates_all($o), function ($c) use ($have) { return !isset($have[$c]); }));
+    $extra = array_values(array_filter(candidates_all($o), function ($c) use ($have) { return !isset($have[$c]) && auto_ok($c); }));
     queue_photos(array_slice(array_merge($all, $extra), 0, 30));
     $IMG = img_all(true);
     $pool = array_merge(shuffle_a($all), shuffle_a($extra));

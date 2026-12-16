@@ -279,7 +279,7 @@ function tr_book($p) {
     $c = ['first' => $first, 'last' => $last, 'email' => $e, 'phone' => $g('phone', 32)];
     $made = q_create(['trip' => $t, 'contact' => $c, 'message' => qm2($p['note'] ?? '')]);
     $ref = $made['ref'];
-    cupdate('requests.json', [], function (&$QR) use ($ref) { if (isset($QR[$ref])) $QR[$ref]['src'] = 'team'; });
+    cupdate('requests.json', [], function (&$QR) use ($ref) { if (isset($QR[$ref])) { $QR[$ref]['src'] = 'team'; unset($QR[$ref]['pend']); } });      // made by the team, so there is nobody to email
     $out = ['ok' => true, 'ref' => $ref, 'mail' => ''];
     if ($mail) {         // the same "Thank you for your request" email a visitor gets, with the reference ID
         try { $out['mail'] = confirm_deliver(confirm_build(qTrip($t), qWho($c), $ref, $e), $ref) === 'sent' ? 'sent' : 'failed'; }
@@ -583,6 +583,7 @@ function tr_head($title, $app = false) {
         . '.dr{position:relative;width:400px;max-width:100%;height:100%;overflow-y:auto;background:#fff;box-shadow:-12px 0 32px rgba(17,20,24,.14);padding:24px;display:flex;flex-direction:column;gap:16px}.dh{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.dh h2{font-size:18px}'
         . '.x{flex:none;width:44px;height:44px;margin:-6px -8px 0 0;border-radius:10px;display:grid;place-items:center;color:#3b3a37}.x:hover{background:#f3f2ee}.dr hr{border:0;border-top:1px solid #eceae3;width:100%;margin:0}.dr form{margin:0}.look{display:flex;gap:8px;align-items:flex-end}.look>div{flex:1 1 auto;min-width:0}.dfoot{display:flex;gap:10px;margin-top:14px}.dfoot .pri{flex:1 1 auto}'
         . '@media(min-width:761px){.rail{position:sticky;top:0;align-self:flex-start;height:100vh}}'
+        . '@media(min-width:761px) and (max-width:1279px){.lh.cb{display:none}.lr.cb{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}.lr.cb [data-l]::before{content:attr(data-l);display:block;font-size:12px;font-weight:600;color:#6b6a65}.lr.cb .ac{grid-column:1/-1;justify-content:flex-start}}'
         . '@media(max-width:760px){.rail{flex:1 1 100%;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;border-right:0;border-bottom:1px solid #e4e2da;padding:12px 16px;gap:4px 12px}.brand .m{display:none}.navs{order:3;flex:1 1 100%;flex-direction:row;flex-wrap:wrap}.nv{padding:0 10px}.out{order:2;margin:0;padding:0}.main{padding:20px 16px 40px}.g2,.g3{grid-template-columns:1fr}.tabs{padding:6px 6px 0}.tab,.rtab{padding:0 10px;gap:6px;font-size:13px}'
         . '.lh{display:none}.lr{grid-template-columns:1fr !important;gap:6px;padding:14px 16px}.lr [data-l]::before{content:attr(data-l);display:block;font-size:12px;font-weight:600;color:#6b6a65}.ac{justify-content:flex-start}}'
         . mon_css()

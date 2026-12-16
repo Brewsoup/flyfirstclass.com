@@ -22,7 +22,7 @@ function cron_run($budget) {         // used by cron.php and /api/cron
     if (!claim('cron', 'cron', max(300, (int)$budget + 120))) { $out['skipped'] = 'another run is still working'; return $out; }
     try {
         $t0 = microtime(true);
-        $out['purged'] = qpurge();
+        try { $out['purged'] = qpurge(); } catch (Throwable $e) { $out['purged'] = 'error: ' . $e->getMessage(); }
         try { air(); } catch (Throwable $e) { $out['airports'] = $e->getMessage(); }
         try { $out['refresh'] = refresh_step($budget); } catch (Throwable $e) { $out['refresh'] = 'error: ' . $e->getMessage(); logm('cron refresh: ' . $e->getMessage()); }
         $left = $budget - (microtime(true) - $t0);
@@ -151,7 +151,8 @@ function dispatch() {
             $ip = client_ip();
             if (!limit_hit($ip . ':mail', 10, 3600000)) json_out(429, ['error' => 'Too many requests. Please try again later.']);
             $b = body_json(); guard_form($b); guard_agent_cap('send'); $ref = strtoupper(qs($b['ref'] ?? null, 20));
-            if (!q_find($ref)) json_out(400, ['error' => 'Unknown reference ID.']);
+            $rec = q_find($ref);
+            if (!$rec) json_out(400, ['error' => 'Unknown reference ID.']);
             $c = qWho($b['contact'] ?? null);
             if (valid_email($c['email']) === '') json_out(400, ['error' => 'A valid email address is required.']);
             $kind = (string)($b['kind'] ?? 'new');
@@ -164,6 +165,7 @@ function dispatch() {
             $loc = ($b['consent'] ?? null) === true ? ip_location() : null;
             $via = send_mail(quote_mail($b, $ref, $loc));
             limit_hit($sk, 1000000000, 86400000);
+            if ($kind === 'new' || $kind === 'chg') q_sent($ref, $rec['updated']);
             logm('[mail] ' . $ref . ' sent (' . $via . ')');
             // The thank-you email to the visitor (confirm.php): only for a new quote request that names a route. It is sent after the reply below,
             // and nothing that goes wrong with it can change what the visitor sees.
@@ -204,7 +206,7 @@ function dispatch() {
             if ($ref === '' && $method === 'POST') {
                 if (!limit_hit($ip . ':new', 30, 3600000)) json_out(429, ['error' => 'Too many requests. Please try again later.']);
                 $nb = body_json(); guard_form($nb); guard_agent_cap('new');
-                $ck = quote_check($nb, quote_has_trip($nb));
+                $ck = quote_check($nb, quote_has_trip($nb)) ?: trip_check($nb['trip'] ?? null);
                 if ($ck) { logm('[request] refused: ' . implode(',', $ck['fields'])); json_out(422, $ck + ['invalid' => true]); }
                 $made = q_create($nb);
                 $nh = !empty($nb['newsletter']) ? nl_from_quote($made['contact']) : '';       // the "subscribe me" tick-box on the quote form
@@ -214,9 +216,12 @@ function dispatch() {
             }
             if ($ref !== '' && in_array($method, ['GET', 'PUT', 'POST'], true)) {      // POST is accepted for changes too (some hosting firewalls refuse PUT)
                 if (!miss_ok($ip)) json_out(429, ['error' => 'Too many attempts. Please try again in a few minutes.']);
-                if (!q_find($ref)) { miss_add($ip); json_out(404, ['error' => 'No request found for that reference ID.']); }
-                if ($method === 'GET') { $r = q_find($ref); json_out(200, qOut($r)); }
-                $ub = body_json(); $r = q_update($ref, $ub);
+                $r = q_find($ref);
+                if (!$r) { miss_add($ip); json_out(404, ['error' => 'No request found for that reference ID.']); }
+                if ($method === 'GET') json_out(200, qOut($r));
+                $ub = body_json(); $ck = trip_check($ub['trip'] ?? null);
+                if ($ck) json_out(422, $ck + ['invalid' => true]);
+                $r = q_update($ref, $ub);
                 if (!$r) { miss_add($ip); json_out(404, ['error' => 'No request found for that reference ID.']); }
                 $nh = !empty($ub['newsletter']) ? nl_from_quote($r['contact'] ?? []) : '';      // the newsletter box ticked while changing a request
                 if ($nh !== '') json_out_then(200, $r, function () use ($nh) { nl_sync_one($nh); });

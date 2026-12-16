@@ -2,7 +2,7 @@
 // data.php: airport list, distances, premium destinations, AirLabs lookups, places search, visitor geolocation.
 if (!defined('FFC_PRIVATE')) { exit; }
 
-const LISTMIN = 10, MAXTOTAL = 40, MAXTRIES = 3, TOPBUDGET = 10, DV = 4;
+const LISTMIN = 10, MAXTOTAL = 40, MAXTRIES = 3, DV = 4;
 
 function D() {
     static $d = null;

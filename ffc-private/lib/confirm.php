@@ -88,7 +88,7 @@ function confirm_build($t, $c, $ref, $to) {
     $pts = []; foreach (array_merge([$t['from'], $t['to']], $t['via']) as $s) if ($s !== '') $pts[] = cm_place($s);
     $multi = count($pts) > 2;
     $types = ['One way' => 'One Way', 'Multi-city' => 'Multi-City', 'Round-trip' => 'Round-Trip'];
-    $back = !$multi && ($t['type'] === 'Round-trip' || ($t['ret'] !== '' && $t['type'] !== 'One way'));
+    $back = (!$multi && $t['type'] === 'Round-trip') || ($t['ret'] !== '' && $t['type'] !== 'One way');
     $dep = cm_when($t['dep'], $t['dep2'], $t['flex'], $yr) ?: 'To confirm';
     $second = $back ? ['Return', cm_when($t['ret'], $t['ret2'], $t['flex'], $yr) ?: 'To confirm']
                     : ['Trip', $multi ? 'Multi-City' : ($types[$t['type']] ?? ($t['type'] !== '' ? $t['type'] : '-'))];
@@ -114,7 +114,7 @@ function confirm_build($t, $c, $ref, $to) {
     $tx[] = '';
     foreach ($details as [$k, $v]) $tx[] = $k . ': ' . $v;
     $tx[] = 'Email: ' . $c['email']; $tx[] = 'Phone: ' . $phone; $tx[] = '';
-    $tx[] = 'Reference: ' . $ref; $tx[] = '';
+    $tx[] = 'Reference: ' . $ref; $tx[] = 'See or change your request: ' . CM_SITE . '/manage-booking/'; $tx[] = '';
     $tx[] = 'ANY QUESTIONS?'; $tx[] = 'Call: ' . CM_PHONE; $tx[] = 'Email: ' . MAIL_INTENDED; $tx[] = CM_ADDRESS; $tx[] = '';
     $tx[] = CM_SITE; $tx[] = 'Privacy: ' . CM_SITE . '/privacy-policy/'; $tx[] = 'Terms: ' . CM_SITE . '/terms/';
     $text = implode("\n", $tx);
@@ -163,7 +163,7 @@ function confirm_build($t, $c, $ref, $to) {
     $contact = '<tr><td class="tk" style="padding:0 28px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid #ece6d8"><tr><td style="padding:16px 0 20px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'
         . '<td class="c2" width="50%" valign="top" style="width:50%;padding:0 12px 0 0">' . $kv('Email', $c['email'], 500) . '</td><td class="c2" width="50%" valign="top" style="width:50%;padding:0">' . $kv('Phone', $phone, 500) . '</td></tr></table></td></tr></table></td></tr>';
     $stub = '<tr><td class="tk" style="border-top:1px dashed #e0d6c0;background:#f8f3e7;border-radius:0 0 9px 9px;padding:14px 28px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle" style="padding:0;' . $cap . ';color:#6e5624">Reference</td>'
-        . '<td align="right" valign="middle" style="padding:0;font:700 15px/1.3 ' . $F . ';letter-spacing:.12em;color:#14181f">' . m_esc($ref) . '</td></tr></table></td></tr>';
+        . '<td align="right" valign="middle" style="padding:0;font:700 15px/1.3 ' . $F . ';letter-spacing:.12em;color:#14181f">' . m_esc($ref) . '</td></tr><tr><td colspan="2" style="padding:8px 0 0;font:400 13px/1.5 ' . $F . ';color:#59616f">See or change your request at <a href="' . CM_SITE . '/manage-booking/" style="color:#006564">' . preg_replace('~^https?://~', '', CM_SITE) . '/manage-booking</a></td></tr></table></td></tr>';
 
     $title = $first !== '' ? 'Thank you for your request, ' . $first . '.' : 'Thank you for your request.';
     $html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>' . m_esc($subject) . '</title>'

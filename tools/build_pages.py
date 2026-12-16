@@ -78,8 +78,8 @@ JKEYS = [jkey(x) for x in JS_PARTS]
 def only(*keep):
     """The set of blocks to leave out of a page's script: every block except those whose name starts with one of `keep`."""
     return {k for k in JKEYS if k and not any(k.startswith(x) for x in keep)}
-CORE = ("head", "Bot checks", "Route data", "Newsletter", "Cookie and privacy", "Analytics", "Reference IDs", "No text cursor", "Accepted cards", "Listings menu")
-BOOK = ("Booking tabs", "Custom dropdowns", "Airport fields", "Dropdown wiring", "Date helpers", "Date calendar", "Passenger count helpers", "Passengers panel",
+CORE = ("head", "Bot checks", "Route data", "Newsletter", "Cookie and privacy", "Analytics", "Reference IDs", "Accepted cards", "Listings menu")
+BOOK = ("Booking tabs", "Airport fields", "Dropdown wiring", "Date helpers", "Date calendar", "Passenger count helpers", "Passengers panel",
         "Booking request", "Stops on the booking page", "Fill the booking block", "Request-a-quote")   # the booking block: used by Home, the airline pages (quote box) and Listings (picking a route)
 TYPES = {
     "home": (set(), BOOT_LINE, None),
@@ -87,8 +87,8 @@ TYPES = {
     "services": (only(*CORE), boot(), set()),
     "listings": (only(*CORE, *BOOK, "Listings (routes near", "Listings rows", "Destination photo cache", "Listings filter chips", "Stops: filter", "Partner airline row", "Route shortcuts"), boot(True, True), {"home"}),
     "manage": (only(*CORE, "Manage booking side panel", "Modify request", "Manage Booking page", "Request History", "Airport fields", "Date helpers", "Passenger count helpers", "Phone: validation"), boot(), set()),
-    "contact": (only(*CORE, "Booking request and receipt", "Phone: validation", "Contact submit", "Contact page", "FAQ data", "Thank-you", "Modify request", "Manage Booking page", "Airport fields", "Date helpers", "Passenger count helpers"), boot(False, True, contact=True), {"thanks", "thanksm"}),
-    "airline": (only(*CORE, *BOOK, "FAQ data", "Partner airline row", "Quote box", "Airline landing", "Listings (routes near", "Destination photo cache"), boot(True, True, False, True), {"home"}),
+    "contact": (only(*CORE, "Booking request and receipt", "Phone: validation", "Quote options", "Contact submit", "Contact page", "FAQ data", "Thank-you", "Modify request", "Manage Booking page", "Airport fields", "Date helpers", "Passenger count helpers"), boot(False, True, contact=True), {"thanks", "thanksm"}),
+    "airline": (only(*CORE, *BOOK, "Phone: validation", "Quote options", "One-step quote", "FAQ data", "Partner airline row", "Quote box", "Airline landing", "Listings (routes near", "Destination photo cache"), boot(True, True, False, True), {"home"}),
     "terms": (only(*CORE, "Legal pages"), boot(), set()),
     "privacy": (only(*CORE, "Legal pages"), boot(), set()),
 }
@@ -182,11 +182,11 @@ def routes_static():
         cabins = ([("First", f)] if f else []) + [("Business", [al[x] for x in c])]
         img = ('<img src="https://images.unsplash.com/photo-%s?auto=format&fit=crop&w=700&q=70" width="700" height="450" decoding="async" alt="%s city view" loading="lazy" onerror="this.remove()">' % (pic[k], E(city))) if k in pic else ""
         sx = '<span class="sx dr">Direct</span>' if not stops else '<button type="button" class="mo stb" aria-expanded="false">Show Stops</button><span class="sx" hidden>1 stop</span>'
-        cards.append('<article class="lr"><div class="im" data-c="%s" data-i="%s">%s<div class="tags">%s</div></div><div class="rb"><div><h3>%s to %s</h3><p>%s to %s</p><p class="sp">%s</p></div><div class="rcab">%s</div><button class="btn sm go" type="button" data-from="%s (%s)" data-to="%s (%s)" data-cab="%s" data-stops="%d" data-via="">Request This Route</button></div></article>' % (
+        cards.append('<article class="lr"><div class="im" data-c="%s" data-i="%s">%s<div class="tags">%s</div></div><div class="rb"><div><h3>%s to %s</h3><p>%s to %s</p><p class="sp">Example route &middot; %s</p></div><div class="rcab">%s</div><button class="btn sm go" type="button" data-from="%s (%s)" data-to="%s (%s)">Ask about this route</button></div></article>' % (
             E(city), k, img, "".join("<span>%s</span>" % n for n, _ in cabins), o, k, E(ocity), E(city), sx,
             "".join('<div><b>%s</b><span class="lgs">%s</span></div>' % (n, logos(names)) for n, names in cabins),
-            E(ocity), o, E(city), k, "First class" if f else "Business class", stops))
-    status = "%d route%s from %s (%s) &middot; sample data &middot; location not detected." % (len(cards), "" if len(cards) == 1 else "s", ocity, o)
+            E(ocity), o, E(city), k))
+    status = "Example routes &middot; %d route%s from %s (%s) &middot; location not detected." % (len(cards), "" if len(cards) == 1 else "s", ocity, o)
     return status, "".join(cards)
 
 def air_preload(slug):
@@ -204,7 +204,7 @@ def finish(s, kind, slug=None):
     if slug:
         s = s.replace('<link rel="icon" href="/favicon.ico"', air_preload(slug) + '<link rel="icon" href="/favicon.ico"', 1)
     s = sub1(r"/assets/js/home\.js\?v=\w+", write_bundle(kind), s)
-    if kind not in ("contact", "manage"):   # the phone-number library is only needed where a phone number is typed
+    if kind not in ("contact", "manage", "airline"):   # the phone-number library is only needed where a phone number is typed
         s = re.sub(r'<script src="https://cdn\.jsdelivr\.net/npm/libphonenumber-js[^>]*></script>\n', "", s)
     if TYPES.get(kind, (0, 0, None))[2] is not None:
         s = strip_pages(s, kind, TYPES[kind][2])

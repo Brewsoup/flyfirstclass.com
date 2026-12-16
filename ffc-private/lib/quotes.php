@@ -96,7 +96,7 @@ function trip_check($t) {
     return $bad ? ['error' => 'Please enter ' . implode(' and ', $msg) . '.', 'fields' => $bad] : null;
 }
 function quote_has_trip($b) { $t = qTrip($b['trip'] ?? null); return $t['from'] !== '' && $t['to'] !== ''; }
-function qOut($r) { return ['ref' => $r['ref'], 'created' => $r['created'], 'updated' => $r['updated'], 'expires' => $r['exp'], 'exp' => $r['exp'], 'trip' => $r['trip'], 'contact' => $r['contact'], 'message' => $r['message'], 'unsent' => !empty($r['pend'])]; }      // unsent: the team has not been emailed this version yet
+function qOut($r) { return ['ref' => $r['ref'], 'created' => $r['created'], 'updated' => $r['updated'], 'expires' => $r['exp'], 'exp' => $r['exp'], 'trip' => $r['trip'], 'contact' => $r['contact'], 'message' => $r['message'], 'unsent' => !empty($r['pend']), 'change' => !empty($r['sent'])]; }      // unsent: the team has not been emailed this version yet; change: it was emailed an earlier one
 function body_json() {                 // the JSON body of a request (up to 30,000 bytes)
     $s = file_get_contents('php://input', false, null, 0, 30001);
     if ($s !== false && strlen($s) > 30000) throw fail('Request too large', 413);
@@ -153,10 +153,13 @@ function q_create($b) {
         return qOut($QR[$r]);
     });
 }
+// The page says which version it was showing; a change made elsewhere since then is never overwritten or emailed as if it were current.
+function q_fresh($b, $r) { if (isset($b['updated']) && $b['updated'] !== $r['updated']) throw fail('This request was changed somewhere else. Open it again to see the latest version.', 409); }
 function q_update($ref, $b) {
     return cupdate('requests.json', [], function (&$QR) use ($ref, $b) {
         if (!isset($QR[$ref])) return null;
-        $r = $QR[$ref];
+        $r = $QR[$ref]; q_fresh($b, $r);
+        if (empty($r['pend'])) $r['sent'] = 1;
         if (!empty($b['trip'])) $r['trip'] = qTrip($b['trip']);
         if (!empty($b['contact'])) $r['contact'] = qWho($b['contact']);
         if (isset($b['message']) && is_string($b['message'])) $r['message'] = qm2($b['message']);
@@ -167,6 +170,6 @@ function q_update($ref, $b) {
 }
 // The team has been emailed this version. A change saved while the email was going out stays marked as unsent.
 function q_sent($ref, $updated) {
-    try { cupdate('requests.json', [], function (&$QR) use ($ref, $updated) { if (isset($QR[$ref]) && $QR[$ref]['updated'] === $updated) unset($QR[$ref]['pend']); }); }
+    try { cupdate('requests.json', [], function (&$QR) use ($ref, $updated) { if (isset($QR[$ref]) && $QR[$ref]['updated'] === $updated) { unset($QR[$ref]['pend']); $QR[$ref]['sent'] = 1; } }); }
     catch (Throwable $e) { logm('[mail] ' . $ref . ' was sent but could not be marked: ' . $e->getMessage()); }
 }

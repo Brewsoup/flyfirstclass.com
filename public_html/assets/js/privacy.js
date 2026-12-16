@@ -98,10 +98,12 @@ function sample(o,d){return Object.keys(AP).filter(k=>k!=o&&(!d||k==d)).map(k=>{
 // cur() says whether this search is still the one on screen; once the visitor starts another, the old polling loop stops at once.
 async function getRoutes(o,d,cb,cur){let r=null;const OLD={live:true,list:[],pending:0,error:"",stale:true};
  try{for(let i=0;i<80;i++){if(cur&&!cur())return OLD;const x=await gf("/api/routes?origin="+o+(d?"&dest="+d:""));if(cur&&!cur())return OLD;if(x.status==403){const jb=await x.json().catch(()=>({}));if(jb.bot)return{live:true,list:[],pending:0,error:jb.error||GMSG,bot:true}}if(!x.ok)break;const j=await x.json();if(cur&&!cur())return OLD;
-   r={live:true,list:j.routes||[],pending:j.pending||0,error:j.error||"",rtw:!!j.rtw};
-   if(!r.pending)break;if(cb)cb(r);await new Promise(t=>setTimeout(t,3000))}}catch(e){r=null}
+   r={live:true,list:(j.routes||[]).flatMap(x=>x.options||[x]),pending:j.pending||0,error:j.error||"",rtw:!!j.rtw};
+   if(!r.pending)break;if(cb)cb(r);if(i<79)await new Promise(t=>setTimeout(t,3000))}}catch(e){}
+ if(r&&r.pending&&r.list.length)return{...r,pending:0,error:"Live checks incomplete"};
+ if(r&&r.pending)r=null;
  if(r&&(r.list.length||!r.error))return r;
- return{live:false,list:sample(o,d),pending:0,error:r&&r.error?"live routes temporarily unavailable":""}}
+ return{live:false,list:sample(o,d),pending:0,error:"Live routes temporarily unavailable"}}
 const cd=v=>{v=(v||"").trim();const m=v.match(/\(([A-Za-z]{3})\)/)||v.match(/^([A-Za-z]{3})$/);if(m)return m[1].toUpperCase();const n=v.toLowerCase();return Object.keys(N).find(k=>N[k].toLowerCase()==n)};
 const nm=c=>(N[c]||c)+" ("+c+")";
 // "Direct", "1 stop" or "1 stop via Doha (DOH)" (the server adds the stop cities once it has them; routes saved earlier fill in at the next daily refresh)
@@ -150,7 +152,7 @@ async function nlSend(f){
  delete f.dataset.busy;btn.disabled=false;btn.textContent=was;
  if(r&&r.s==200&&r.d&&r.d.ok){
   nlRemember("ok");wrap.classList.add("done");
-  msg.className="nl-m";msg.innerHTML=r.d.confirm?`<b>Almost done.</b> We have sent a confirmation email to ${esc(em)}. Click the link in it to finish subscribing. If you cannot find it, check your spam folder.`:`<b>Thank you.</b> You are on our newsletter list.`;
+  msg.className="nl-m";msg.textContent="Thank you. We received your subscription request."+(r.d.confirm?" If you receive a confirmation email, follow its link to finish.":"");
   if(wrap.closest(".nlp"))setTimeout(()=>{if(NLP.el)nlClose(false)},9000);else if(NLP.el)nlClose(false);return}   // subscribed on the home page: the prompt has no more to ask
  if(r&&r.s==429)return bad("Too many attempts just now. Please try again in a little while.");
  if(r&&r.s==403&&r.d&&r.d.bot)return bad(r.d.error||GMSG);
@@ -214,16 +216,18 @@ function collectEnv(){const n=navigator,u=n.userAgent||"",ud=n.userAgentData,s=w
 // ---- Analytics: one dataLayer event for Google Tag Manager each time a quote request with a route is sent. Route and trip details only; never a name, email, phone number or reference ID. ----
 function trkLead(b){try{if(!b||!b.from||!b.to)return;const t=x=>String(x==null?"":x).slice(0,100),a=+b.a||0,k=+b.k||0;
  (window.dataLayer=window.dataLayer||[]).push({event:"form_submission_lead",form_name:"quote_request",route:t(b.from)+" > "+t(b.to),origin:t(b.from),destination:t(b.to),trip_type:t(b.trip),cabin:t(b.cabin),passengers:a+k,adults:a,children:k,consent_accepted:CONSENT===true})}catch(e){}}
-async function sendQuote(kind,ref,d,ph,x){x=x||{};const consent=CONSENT===true;let tz="";try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){}
- const r=await srv("POST","/api/send",{hp:d.get("website")||"",ft:"ft" in x?x.ft:(window.__ft0?Date.now()-window.__ft0:null),ref,kind,trip:x.trip||(BK?tripOf(BK):(REQ&&REQ.ref==ref?REQ.trip:{})),contact:{first:d.get("fn"),middle:d.get("mn"),last:d.get("ln"),email:d.get("e"),phone:ph},message:d.get("m")||"",newsletter:!!d.get("nl"),consent,env:consent?collectEnv():null,localTime:new Date().toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"}),tz});
+async function sendQuote(kind,ref,d,ph,x){x=x||{};const consent=CONSENT===true,env=consent?collectEnv():null;
+ const r=await srv("POST","/api/send",{hp:d.get("website")||"",ft:"ft" in x?x.ft:(window.__ft0?Date.now()-window.__ft0:null),ref,kind,updated:x.updated,trip:x.trip||(BK?tripOf(BK):(REQ&&REQ.ref==ref?REQ.trip:{})),contact:{first:d.get("fn"),middle:d.get("mn"),last:d.get("ln"),email:d.get("e"),phone:ph},message:d.get("m")||"",newsletter:!!d.get("nl"),consent,...(env?{env,tz:env.tz,localTime:new Date().toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"})}:{})});
  if(r&&r.s==403&&r.d&&r.d.bot)return{ok:false,bot:true,error:r.d.error};if(r&&r.s==422&&r.d&&r.d.invalid)return{ok:false,invalid:true,error:r.d.error};return r&&r.s==200&&r.d.sent?{ok:true}:{ok:false,error:(r&&r.d&&r.d.error)||"our mail server could not be reached"}}
 // ---- Reference IDs: a quote request is stored for 6 months under its ID; the ID looks it up, changes it and fills in the saved contact details ----
-let REQ=null,ACTREF=null;const UNSENT={};
+function focusStatus(el){el.tabIndex=-1;el.focus({preventScroll:true});el.scrollIntoView({block:"center",behavior:"instant"})}
+function recoveryMail(r,msg){const t=r.trip||{},c=r.contact||{},dates=(a,b)=>[a,b].filter(Boolean).join(" to ")||"To be confirmed";
+ const body=[r.ref,t.from&&[t.from,t.to,...(t.via||[])].join(" > "),t.type,t.cabin,t.stops&&stS(t.stops),t.adults&&paxText(t.adults,t.children||0),t.from&&"Depart: "+dates(t.dep,t.dep2),t.ret&&"Return: "+dates(t.ret,t.ret2),t.flex&&"Flexible dates",whoName(c),c.email,c.phone,msg].filter(Boolean).join("\n");
+ return "mailto:quote@flyfirstclass.com?subject="+encodeURIComponent("Request "+r.ref)+"&body="+encodeURIComponent(body)}
+let REQ=null,ACTREF=null;
 const RAL="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",REFRE=/^FFC-[A-HJ-NP-Z2-9]{8}$/;
 const mkRef=()=>{const a=new Uint32Array(8);crypto.getRandomValues(a);return"FFC-"+[...a].map(x=>RAL[x%32]).join("")};
 const normRef=v=>{v=(v||"").toUpperCase().replace(/\s+/g,"").replace(/^FFC-?/,"");return v?"FFC-"+v:""};
-// The server keeps requests for everyone. If it cannot be reached (page opened as a file or preview), they are kept in this browser instead.
-let MEMQ={};const lsGet=()=>{try{const o=JSON.parse(localStorage.getItem("ffc-reqs")||"{}");MEMQ=o;return o}catch(e){return MEMQ}},lsPut=o=>{MEMQ=o;try{localStorage.setItem("ffc-reqs",JSON.stringify(o))}catch(e){}};
 // The last request this visitor sent or opened is remembered on this device so the contact page can offer to modify it. Only the reference ID, expiry and route are kept: no name, email or phone.
 const LASTK="ffc-last";
 function lastForget(){window.__last=null;try{localStorage.removeItem(LASTK)}catch(e){}}
@@ -232,21 +236,35 @@ function lastGet(){let o=window.__last||null;   // in-memory copy only exists wh
  if(o&&REFRE.test(o.ref)&&o.exp>Date.now())return o;
  if(o)lastForget();return null}
 function lastSet(r){if(!r||!REFRE.test(r.ref||""))return;const t=r.trip||{},o={ref:r.ref,exp:r.exp||Date.now()+183*864e5,from:String(t.from||"").slice(0,80),to:String(t.to||"").slice(0,80)};try{localStorage.setItem(LASTK,JSON.stringify(o));window.__last=null}catch(e){window.__last=o}}
-const lsFind=ref=>{const o=lsGet(),r=o[ref];if(r&&r.exp>Date.now())return r;if(r){delete o[ref];lsPut(o)}return null};
 async function srv(m,u,b){try{const r=await gf(u,{method:m,headers:b?{"Content-Type":"application/json"}:undefined,body:b?JSON.stringify(b):undefined},1);if(!(r.headers.get("content-type")||"").includes("json"))return null;return{s:r.status,d:await r.json()}}catch(e){return null}}
+function requestResult(r){
+ if(r&&r.s==200&&r.d&&REFRE.test(r.d.ref))return r.d;
+ return{limit:true,error:r&&r.d&&r.d.error||"We couldn't confirm your request. Your details are still here. Please try again."}}
 const RQ={
- async create(x){const r=await srv("POST","/api/requests",x);if(r&&r.s==200&&r.d.ref)return r.d;if(r&&r.s==422&&r.d&&r.d.invalid)return{invalid:true,error:r.d.error};
-  const n=Date.now(),ref=x.ref&&REFRE.test(x.ref)&&!lsFind(x.ref)?x.ref:mkRef(),rec={ref,created:n,updated:n,exp:n+183*864e5,trip:x.trip||{},contact:x.contact||{},message:x.message||"",local:true},o=lsGet();o[ref]=rec;lsPut(o);return rec},
- async get(ref){const r=await srv("GET","/api/requests/"+ref);if(r&&r.s==200)return r.d;if(r&&(r.s==429||(r.s==403&&r.d&&r.d.bot)))return{limit:true,error:r.d.error};return lsFind(ref)},
- async put(ref,p){const r=await srv("POST","/api/requests/"+ref,p);if(r&&r.s==200)return r.d;if(r&&(r.s==429||(r.s==403&&r.d&&r.d.bot)))return{limit:true,error:r.d.error};const l=lsFind(ref);if(!l)return null;const o=lsGet(),n=Date.now();Object.assign(l,{trip:p.trip||l.trip,contact:p.contact||l.contact,updated:n,exp:n+183*864e5});o[ref]=l;lsPut(o);return l}};
+ // Keep the proposal through a lost reply. Once saved, check delivery before retrying an unchanged form.
+ async create(x,form){
+  const key=JSON.stringify([x.trip,x.contact,x.message,x.newsletter]),prev=form.retry;
+  if(prev&&prev.rec){
+   const live=await RQ.get(prev.ref);
+   if(!live||live.limit||live.updated!=prev.rec.updated)return{limit:true,error:"Check your saved request "+prev.ref+" in Manage Booking before trying again."};
+   if(prev.key==key)return live}
+  x.ref=prev?prev.ref:x.ref||mkRef();form.retry={ref:x.ref,key};
+  const rec=requestResult(await srv("POST","/api/requests",x));
+  if(!rec.limit)form.retry={ref:rec.ref,key,rec};
+  return rec},
+ async get(ref){const r=await srv("GET","/api/requests/"+ref);return r&&r.s==404?null:requestResult(r)},
+ async put(ref,p){return requestResult(await srv("POST","/api/requests/"+ref,p))}};
+function deliveryError(el,r,res,msg){
+ el.innerHTML="Saved as <b>"+cpl(r.ref)+"</b>. We couldn't confirm delivery. "+esc(res.error||GMSG)+' Submit again to retry or <a href="'+esc(recoveryMail(r,msg))+'">email your advisor</a>.';
+ el.hidden=false;focusStatus(el)}
 const tripOf=b=>({from:b.from,to:b.to,via:b.via||[],cabin:b.cabin,type:b.trip,adults:b.a,children:b.k,dep:b.dep,dep2:b.dep2,ret:b.ret,ret2:b.ret2,flex:!!b.flex,...(b.stops?{stops:b.stops}:{})});
-const bkOf=r=>{const t=r.trip||{},a=Math.max(1,t.adults||1),k=t.children||0;return{from:t.from,to:t.to,via:t.via||[],cabin:t.cabin||"First class",trip:t.type||"One way",pax:paxText(a,k),a,k,dep:t.dep||"",dep2:t.dep2||"",ret:t.ret||"",ret2:t.ret2||"",flex:!!t.flex,...(t.stops?{stops:t.stops}:{}),ref:r.ref,at:new Date(r.created).toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"})}};
+const bkOf=r=>{const t=r.trip||{},a=Math.max(1,t.adults||1),k=t.children||0;return{from:t.from,to:t.to,via:t.via||[],cabin:t.cabin||"First class",trip:t.type||"One way",pax:paxText(a,k),a,k,dep:t.dep||"",dep2:t.dep2||"",ret:t.ret||"",ret2:t.ret2||"",flex:!!t.flex,...(t.stops?{stops:t.stops}:{}),ref:r.ref,saved:true,at:new Date(r.created).toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"})}};
 const whoName=c=>[c.first,c.middle,c.last].filter(Boolean).join(" "),dlong=t=>new Date(t).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
 const phShow=p=>{if(!p)return"";try{if(LP){const n=LP.parsePhoneNumberFromString(p);if(n)return n.formatInternational()}}catch(e){}return p};
 // The request is shown on the Manage Booking page (mgRender, further down). Finding one from the booking box takes the visitor there.
 function renderAll(note,mail){mgRender(note,mail)}
 async function lookup(k){const inp=$("lk"+k),E=$("lke"+k),ref=normRef(inp.value),bt=inp.closest("form").querySelector("button");E.hidden=true;
- if(!REFRE.test(ref)){E.textContent="Enter your reference ID, for example FFC-AB12CD34.";E.hidden=false;REQ=null;renderAll();return"none"}
+ if(!REFRE.test(ref)){E.innerHTML='Enter FFC- followed by the eight characters from your confirmation. Lost your ID? <button type="button" class="mg-lnk" data-hs="recover">Find your requests by email or phone.</button>' ;E.hidden=false;REQ=null;renderAll();return"none"}
  bt.disabled=true;const r=await RQ.get(ref);bt.disabled=false;
  if(!r||r.limit){E.textContent=r&&r.limit?r.error:"We couldn't find that reference ID. Check it and try again. IDs are kept for 6 months from the last change.";E.hidden=false;REQ=null;renderAll();return r&&r.limit?"limit":"none"}
  REQ=r;lastSet(r);MGTAB="trip";renderAll();if(curRoute()!="manage")goTo("manage");return"ok"}
@@ -261,19 +279,15 @@ document.addEventListener("click",e=>{const a=e.target.closest("[data-act]");if(
  if(g){const m=g.dataset.mg;if(m=="edit"){e.preventDefault();openEd()}else if(m=="editc"){e.preventDefault();openEd("contact")}else if(m=="close"){mgClose()}else if(m=="hs"){HS.open=true;MGH=true}return}   // "hs" is the link in the booking box: the page link handler does the going, mgShow opens the history
  const tb=e.target.closest("#mg-tabs button");if(tb){mgTab(tb.dataset.tab);return}
  const hb=e.target.closest("[data-hs]");if(hb){hsClick(hb);return}
- if(e.target.closest("#eds"))saveEd(e,true);else if(e.target.closest("#edc"))closeEd();
+ if(e.target.closest("#edc"))closeEd();
  else if(e.target.closest("#cpm"))cprModify();else if(e.target.closest("#cpn"))cprNo();else if(e.target.closest("#cpf"))cprForget()});
 document.addEventListener("submit",e=>{const f=e.target;if(f.classList.contains("lk")){e.preventDefault();lookup(+f.dataset.k)}else if(f.id=="edf")saveEd(e);else if(f.dataset&&f.dataset.hs){e.preventDefault();hsSubmit(f)}});
-// ---- No text cursor, selection, copy or paste outside form fields ----
-const inF=t=>{t=t&&(t.nodeType==1?t:t.parentElement);return !!(t&&t.closest("input,textarea"))};
-["copy","cut","paste","selectstart","dragstart"].forEach(v=>document.addEventListener(v,e=>{if(!inF(e.target))e.preventDefault()}));
-document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&"cxav".includes(e.key.toLowerCase())&&!inF(e.target))e.preventDefault()});
 // ---- Accepted cards (logos shown greyed out; the name shows if a logo cannot load) ----
 const PAY=[["Visa","visa"],["Mastercard","mastercard"],["American Express","amex"],["Discover","discover"],["JCB","jcb"]];
 function payE(i){i.replaceWith(Object.assign(document.createElement("span"),{textContent:i.alt}))}
 {const h=PAY.map(([n,f])=>`<img src="https://cdn.jsdelivr.net/gh/aaronfagan/svg-credit-card-payment-icons@main/flat/${f}.svg" width="780" height="500" decoding="async" alt="${n}" title="${n}" loading="lazy" onerror="payE(this)">`).join("");["pay1","pay3","pay4","pay5"].forEach(i=>{const e=document.getElementById(i);if(e)e.innerHTML=h})}
 // ---- Listings menu (full-width panel under the header) ----
-(()=>{const mn=$("mn"),link=mn.querySelector("a[data-n]");let t=null,mute=0;
+(()=>{const mn=$("airline-menu"),link=mn.querySelector("a[data-n]");let t=null,mute=0;
  const wide=()=>matchMedia("(min-width:901px)").matches,hov=()=>matchMedia("(hover:hover)").matches&&wide();
  const set=o=>{clearTimeout(t);mn.classList.toggle("open",o);link.setAttribute("aria-expanded",String(o))};
  link.setAttribute("aria-haspopup","true");link.setAttribute("aria-expanded","false");link.setAttribute("aria-controls","mp");

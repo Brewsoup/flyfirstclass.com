@@ -37,6 +37,8 @@ q_sent($a['ref'], q_find($a['ref'])['updated']);
 ok('after the email it is sent', qOut(q_find($a['ref']))['unsent'] === false);
 $old = q_find($a['ref'])['updated']; usleep(2000); q_update($a['ref'], ['trip' => $trip]); q_sent($a['ref'], $old);
 ok('a change made while the email goes out stays unsent', qOut(q_find($a['ref']))['unsent'] === true);
+ok('a change after sending is marked as a change', qOut(q_find($a['ref']))['change'] === true && qOut(q_find($c['ref']))['change'] === false);
+ok('an edit from an out-of-date page is refused', status_of(function () use ($a, $old, $trip) { q_update($a['ref'], ['updated' => $old, 'trip' => $trip]); }) === 409);
 
 // The two emails
 $p = ['trip' => $trip, 'contact' => $who, 'kind' => 'new', 'consent' => false, 'localTime' => 'LOCALTIME', 'tz' => 'Zone/Secret', 'env' => ['tz' => 'Zone/Secret']];

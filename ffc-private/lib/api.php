@@ -163,9 +163,15 @@ function dispatch() {
             $sk = 'send:' . $ref . ':' . gmdate('Y-m-d'); $L = cload('limits.json', []);
             if (($L[$sk]['n'] ?? 0) >= 10 && now_ms() - $L[$sk]['t'] <= 86400000) json_out(429, ['error' => "This reference ID has reached today's limit. Please call us."]);
             $loc = ($b['consent'] ?? null) === true ? ip_location() : null;
+            $own = $kind === 'new' || $kind === 'chg';
+            if ($own) {                 // two taps or two tabs: one email for each version of a request
+                if (!claim('send-' . $ref, 'send', 60)) json_out(409, ['error' => 'This request is already being sent.', 'sending' => true]);
+                $rec = q_find($ref); q_fresh($b, $rec);
+                if (isset($b['updated']) && empty($rec['pend'])) json_out(200, ['sent' => true, 'ref' => $ref]);
+            }
             $via = send_mail(quote_mail($b, $ref, $loc));
             limit_hit($sk, 1000000000, 86400000);
-            if ($kind === 'new' || $kind === 'chg') q_sent($ref, $rec['updated']);
+            if ($own) q_sent($ref, $rec['updated']);
             logm('[mail] ' . $ref . ' sent (' . $via . ')');
             // The thank-you email to the visitor (confirm.php): only for a new quote request that names a route. It is sent after the reply below,
             // and nothing that goes wrong with it can change what the visitor sees.

@@ -29,7 +29,7 @@ const srv = http.createServer((q, r) => {
       await p.waitForTimeout(1500);
       await p.evaluate(() => { const c = document.getElementById("cnb"); if (c) c.hidden = true; });
       if (name === "phone") { await p.click("#mb"); await p.waitForTimeout(300); }
-      const a = await p.$("#mn > a");
+      const a = await p.$("#airline-menu > a");
       if (name === "desktop") await a.hover(); else await a.click();
       await p.waitForTimeout(700);
       await p.screenshot({ path: path.join(OUT, (u === "/" ? "home" : "about") + "." + name + ".png") });

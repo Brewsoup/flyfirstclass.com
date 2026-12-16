@@ -98,10 +98,12 @@ function sample(o,d){return Object.keys(AP).filter(k=>k!=o&&(!d||k==d)).map(k=>{
 // cur() says whether this search is still the one on screen; once the visitor starts another, the old polling loop stops at once.
 async function getRoutes(o,d,cb,cur){let r=null;const OLD={live:true,list:[],pending:0,error:"",stale:true};
  try{for(let i=0;i<80;i++){if(cur&&!cur())return OLD;const x=await gf("/api/routes?origin="+o+(d?"&dest="+d:""));if(cur&&!cur())return OLD;if(x.status==403){const jb=await x.json().catch(()=>({}));if(jb.bot)return{live:true,list:[],pending:0,error:jb.error||GMSG,bot:true}}if(!x.ok)break;const j=await x.json();if(cur&&!cur())return OLD;
-   r={live:true,list:j.routes||[],pending:j.pending||0,error:j.error||"",rtw:!!j.rtw};
-   if(!r.pending)break;if(cb)cb(r);await new Promise(t=>setTimeout(t,3000))}}catch(e){r=null}
+   r={live:true,list:(j.routes||[]).flatMap(x=>x.options||[x]),pending:j.pending||0,error:j.error||"",rtw:!!j.rtw};
+   if(!r.pending)break;if(cb)cb(r);if(i<79)await new Promise(t=>setTimeout(t,3000))}}catch(e){}
+ if(r&&r.pending&&r.list.length)return{...r,pending:0,error:"Live checks incomplete"};
+ if(r&&r.pending)r=null;
  if(r&&(r.list.length||!r.error))return r;
- return{live:false,list:sample(o,d),pending:0,error:r&&r.error?"live routes temporarily unavailable":""}}
+ return{live:false,list:sample(o,d),pending:0,error:"Live routes temporarily unavailable"}}
 const cd=v=>{v=(v||"").trim();const m=v.match(/\(([A-Za-z]{3})\)/)||v.match(/^([A-Za-z]{3})$/);if(m)return m[1].toUpperCase();const n=v.toLowerCase();return Object.keys(N).find(k=>N[k].toLowerCase()==n)};
 const nm=c=>(N[c]||c)+" ("+c+")";
 // "Direct", "1 stop" or "1 stop via Doha (DOH)" (the server adds the stop cities once it has them; routes saved earlier fill in at the next daily refresh)
@@ -119,19 +121,23 @@ document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest
 function ac(inp){
  const w=document.createElement("div"),ul=document.createElement("ul");w.className="dd";ul.className="dl ac";ul.setAttribute("role","listbox");ul.hidden=true;
  inp.parentNode.insertBefore(w,inp);w.append(inp,ul);inp.setAttribute("role","combobox");inp.setAttribute("aria-autocomplete","list");inp.setAttribute("aria-expanded","false");
+ ul.id=inp.id+"-options";inp.setAttribute("aria-controls",ul.id);
  let items=[],cur=-1,tm,sq=0;
- const draw=()=>{ul.innerHTML=items.map((x,i)=>`<li role="option" data-i="${i}" class="${i==cur?"on":""}"><i class="nm">${esc(x.name)}</i><span>${esc(x.iata)}</span></li>`).join("");ul.hidden=!items.length;inp.setAttribute("aria-expanded",!!items.length);if(items.length)ul.querySelectorAll(".nm").forEach(n=>n.classList.toggle("cut",n.scrollWidth>n.clientWidth+1))};
- const pick=i=>{const x=items[i];if(!x)return;N[x.iata]=x.name;inp.value=x.name+" ("+x.iata+")";items=[];draw();inp.dispatchEvent(new Event("change",{bubbles:true}))};
+ const draw=()=>{ul.innerHTML=items.map((x,i)=>`<li role="option" id="${ul.id}-${i}" data-i="${i}" aria-selected="${i==cur}" class="${i==cur?"on":""}"><i class="nm">${esc(x.name)}</i><span>${esc(x.iata)}</span></li>`).join("");ul.hidden=!items.length;inp.setAttribute("aria-expanded",!!items.length);const active=ul.children[cur];
+  if(active){inp.setAttribute("aria-activedescendant",active.id);active.scrollIntoView({block:"nearest",behavior:"instant"})}else inp.removeAttribute("aria-activedescendant");
+  if(items.length)ul.querySelectorAll(".nm").forEach(n=>n.classList.toggle("cut",n.scrollWidth>n.clientWidth+1))};
+ const pick=i=>{const x=items[i];if(!x)return;N[x.iata]=x.name;inp.value=x.name+" ("+x.iata+")";close();inp.dispatchEvent(new Event("change",{bubbles:true}))};
  const local=q=>{q=q.toLowerCase();return Object.keys(N).filter(k=>k.toLowerCase()==q||N[k].toLowerCase().startsWith(q)).slice(0,8).map(k=>({iata:k,name:N[k]}))};
- w.close=()=>{items=[];draw()};
- inp.addEventListener("input",()=>{const q=inp.value.trim();clearTimeout(tm);cur=-1;if(q.length<2||/\(/.test(q)){items=[];draw();return}
-  items=local(q);draw();const my=++sq;
+ const close=()=>{clearTimeout(tm);sq++;cur=-1;items=[];draw()};
+ inp.addEventListener("input",()=>{const q=inp.value.trim();close();if(q.length<2||/\(/.test(q))return;
+  items=local(q);draw();const my=sq;
   tm=setTimeout(async()=>{try{const r=await fetch("/api/places?q="+encodeURIComponent(q));if(!r.ok||my!=sq)return;const j=await r.json();if(my!=sq)return;const seen=new Set(items.map(x=>x.iata));j.forEach(x=>{N[x.iata]=x.name;if(!seen.has(x.iata))items.push(x)});items=items.slice(0,8);draw()}catch(e){}},200)});
- inp.addEventListener("keydown",e=>{if(ul.hidden)return;if(e.key=="ArrowDown"||e.key=="ArrowUp"){e.preventDefault();cur=(cur+(e.key=="ArrowDown"?1:-1)+items.length)%items.length;draw()}else if(e.key=="Enter"&&cur>=0){e.preventDefault();pick(cur)}else if(e.key=="Escape")w.close()});
- ul.addEventListener("mousedown",e=>{const li=e.target.closest("li");if(li){e.preventDefault();pick(+li.dataset.i)}});
- inp.addEventListener("blur",()=>setTimeout(()=>{w.close();const v=inp.value.trim();if(!v)return;const c=okPlace(v);inp.value=c?N[c]+" ("+c+")":""},150))}
-// A place box only keeps a choice: "Name (CODE)", a known 3-letter code or an exact name. Anything else typed and left is cleared.
-function okPlace(v){v=(v||"").trim();let m=v.match(/^(.*\S)\s*\(([A-Za-z]{3})\)$/);if(m){const c=m[2].toUpperCase();if(!N[c])N[c]=m[1];return c}
+ inp.addEventListener("keydown",e=>{if(e.key=="Escape")close();if(ul.hidden)return;if(e.key=="ArrowDown"||e.key=="ArrowUp"){e.preventDefault();cur=e.key=="ArrowDown"?(cur+1)%items.length:(cur<=0?items.length-1:cur-1);draw()}else if(e.key=="Enter"&&cur>=0){e.preventDefault();pick(cur)}});
+ ul.addEventListener("mousedown",e=>e.preventDefault());
+ ul.addEventListener("click",e=>{const li=e.target.closest("li");if(li)pick(+li.dataset.i)});
+ inp.addEventListener("blur",()=>{close();const c=okPlace(inp.value,inp.id=="la"||inp.id=="lb");if(c)inp.value=N[c]+" ("+c+")"})}
+// Keep unrecognized text visible for correction at submit.
+function okPlace(v,known){v=(v||"").trim();let m=v.match(/^(.*\S)\s*\(([A-Za-z]{3})\)$/);if(m){const c=m[2].toUpperCase();if(!N[c]){if(known)return "";N[c]=m[1]}return c}
  if(/^[A-Za-z]{3}$/.test(v)&&N[v.toUpperCase()])return v.toUpperCase();const l=v.toLowerCase();return v?Object.keys(N).find(k=>N[k].toLowerCase()==l)||"":""}
 // Extra destination boxes (Destination 2 to 5): used by the booking form and by the request editor.
 let DXU=0;
@@ -153,26 +159,28 @@ const PXBIG="Up to 9 travellers per booking. For a larger group, mention it in y
 let BK=null;try{BK=JSON.parse(sessionStorage.getItem("ffc-bk")||"null")}catch(e){}
 function setBK(b){BK=b;try{sessionStorage.setItem("ffc-bk",JSON.stringify(b))}catch(e){}rc()}
 function bkMake(f,t,cab,via,stops,sp){ACTREF=null;ACTKIND="";setBK({from:f,to:t,via:via||[],...(stops?{stops}:{}),...(sp?{sp}:{}),cabin:cab||$("cb").value,trip:$("ty").value,pax:paxText(PX.a,PX.k),a:PX.a,k:PX.k,dep:DT.dep,dep2:DT.dep2,ret:$("ty").value=="One way"?"":DT.ret,ret2:$("ty").value=="One way"?"":DT.ret2,flex:$("fx").checked,ref:mkRef(),at:new Date().toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"})})}
-function book(f,t,cab,via,stops,sp){bkMake(f,t,cab,via,stops,sp);goTo("contact")}   // the trip is saved, then Contact asks for the contact details (airline quote box, and anywhere the booking block has no contact boxes)
+function book(f,t,cab,via,stops,sp){bkMake(f,t,cab,via,stops,sp);goTo("contact")}   // fallback for a booking block without contact boxes
 function rc(){try{phSync()}catch(e){}const E=document.getElementById("rc");if(!E)return;if(!BK){E.hidden=true;return}
  const it=(k,v,c)=>`<div${c?` class="${c}"`:""}><dt>${k}</dt><dd>${esc(v)}</dd></div>`;
- E.hidden=false;E.innerHTML=`<div class="tt"><span>Your trip</span><span>Ref ${cpl(BK.ref)}</span></div><h3>${[BK.from,BK.to,...(BK.via||[])].map(esc).join(' <span class="ar">&rarr;</span> ')}</h3><dl class="td">`+it("Cabin",BK.cabin)+it("Trip type",BK.trip)+(BK.stops?it("Stops",stS(BK.stops),"cs"):"")+it("Passengers",BK.pax)+it(BK.flex&&BK.dep2?"Departure window":"Departing",BK.dep?drl(BK.dep,BK.dep2,1):"To be confirmed")+((BK.trip=="Round-trip"||BK.trip=="Return"||BK.ret)?it(BK.flex&&BK.ret2?"Return window":"Returning",BK.ret?drl(BK.ret,BK.ret2,1):"To be confirmed"):"")+it("Flexible dates",BK.flex?"Yes":"No")+`</dl><div class="tf"><span>Fares are quoted by your advisor.</span><span><a href="/" id="rce">Edit</a> &middot; <button type="button" id="rcx">Clear</button></span></div>`}
+ E.hidden=false;E.innerHTML=`<div class="tt"><span>Your trip</span>${ACTREF||REQ&&REQ.ref==BK.ref?"<span>Ref "+cpl(BK.ref)+"</span>":""}</div><h3>${[BK.from,BK.to,...(BK.via||[])].map(esc).join(' <span class="ar">&rarr;</span> ')}</h3><dl class="td">`+it("Cabin",BK.cabin)+it("Trip type",BK.trip)+(BK.stops?it("Stops",stS(BK.stops),"cs"):"")+it("Passengers",BK.pax)+it(BK.flex&&BK.dep2?"Departure window":"Departing",BK.dep?drl(BK.dep,BK.dep2,1):"To be confirmed")+((BK.trip=="Round-trip"||BK.trip=="Return"||BK.ret)?it(BK.flex&&BK.ret2?"Return window":"Returning",BK.ret?drl(BK.ret,BK.ret2,1):"To be confirmed"):"")+it("Flexible dates",BK.flex?"Yes":"No")+`</dl><div class="tf"><span>Fares are quoted by your advisor.</span><span><a href="/" id="rce">Edit</a> &middot; <button type="button" id="rcx">Clear</button></span></div>`}
 if(document.getElementById("rc"))$("rc").onclick=e=>{const t=e.target;if(t.id=="rcx")setBK(null);if(t.id=="rce"&&BK){const sub=lastGet();
   if(ACTREF||(sub&&sub.ref==BK.ref)){e.preventDefault();mgGo(true);return}   // a request that was already sent is changed on the Manage Booking page; only an unsent trip goes back to the booking form
   if(typeof restoreBK=="function")restoreBK();else try{sessionStorage.setItem("ffc-restore","1")}catch(e){}}};   // the booking block is on the home page: from another page the link loads Home, which fills the boxes from the saved trip
 // "See available routes" opens the Routes page for the route in the boxes above (just the departure city when no destination is chosen yet).
 const SRM="Choose a departure city to see available routes.";
-function seeRoutes(){const o=cd($("fa").value),d=cd($("fb").value),E=$("de");
- if(!o){E.textContent=SRM;E.hidden=false;$("fa").focus();return}
- if(E.textContent==SRM)E.hidden=true;const nm1=v=>v.replace(/\s*\(.*\)\s*$/,"").trim();goRoute(o,N[o]||nm1($("fa").value)||o,d,d?N[d]||nm1($("fb").value)||d:"")}
-if(document.getElementById("bf")){$("sr").onclick=seeRoutes;$("fa").addEventListener("change",()=>{const E=$("de");if(!E.hidden&&E.textContent==SRM&&cd($("fa").value))E.hidden=true});}
+const DRM="Choose a destination from the list or clear it to search anywhere.";
+function routeInputs(a,b,E){const o=okPlace(a.value,true),d=okPlace(b.value,true);
+ if(!o||(!d&&b.value.trim())){E.textContent=o?DRM:SRM;E.hidden=false;(o?b:a).focus();return}
+ return{o,d}}
+function seeRoutes(){const E=$("de"),r=routeInputs($("fa"),$("fb"),E);if(!r)return;
+ E.hidden=true;goRoute(r.o,N[r.o],r.d,N[r.d]||"")}
+if(document.getElementById("bf")){$("sr").onclick=seeRoutes;for(const i of ["fa","fb"])$(i).addEventListener("input",()=>{const E=$("de");if([SRM,DRM].includes(E.textContent))E.hidden=true})}
 if(document.getElementById("bf")){$("swp").onclick=()=>{const t=$("fa").value;$("fa").value=$("fb").value;$("fb").value=t};}
 // ---- Contact page: the message box hint follows the trip ----
 // Message box hint follows the trip: one wording when a route is chosen (the trip summary box is showing), another (with a booking page link) when it is not.
 {const m=$("m"),rc=$("rc");if(m&&rc){const PH_T="Anything else we should know? Tell us about flexible dates, a preferred airline, seat or cabin preferences, or any special assistance you need.";const w=document.createElement("div");w.className="mw";m.parentNode.insertBefore(w,m);w.appendChild(m);const ov=document.createElement("div");ov.className="mph";ov.id="mph";m.setAttribute("aria-describedby","mph");ov.innerHTML='Need help or have a question? Ask us anything here. If you would like a quote, please choose your route on the <a href="/#bk" tabindex="-1">booking page</a>.';w.appendChild(ov);const sbt=document.querySelector("#cf button[type=submit]");const pad=()=>{const c=getComputedStyle(m);ov.style.padding=c.paddingTop+" "+c.paddingRight+" "+c.paddingBottom+" "+c.paddingLeft;ov.style.border=c.borderTopWidth+" solid transparent";ov.style.font=c.font;ov.style.lineHeight=c.lineHeight;ov.style.letterSpacing=c.letterSpacing};let none=true;const vis=()=>{ov.hidden=!(none&&!m.value)};const upd=()=>{const t=!rc.hidden&&rc.textContent.trim();none=!t;m.placeholder=t?PH_T:"";pad();vis();if(sbt&&!sbt.disabled)sbt.textContent=t?"Send My Request":"Send"};window.ffcHint=upd;upd();addEventListener("resize",pad);m.addEventListener("input",vis);setInterval(vis,400);ov.querySelector("a").addEventListener("click",e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.button)return;e.preventDefault();if(location.pathname.replace(/index\.html$/,"").replace(/\/*$/,"/")==="/"){const b=$("bk");if(b)b.scrollIntoView({behavior:"smooth",block:"center"})}else location.href="/#bk"});new MutationObserver(upd).observe(rc,{attributes:true,attributeFilter:["hidden"],childList:true,subtree:true,characterData:true})}}
-// What another page left for the Contact page: the airline named in an airline page's quote box, or the request an "Ask about your request" button was pressed for.
+// What another page left for the Contact page.
 function applyContactHints(){if(curRoute()!="contact")return;
- try{const a=sessionStorage.getItem("ffc-air");if(a){sessionStorage.removeItem("ffc-air");const m=document.getElementById("m");if(m&&!m.value.trim())m.value=a+" Preferred"}}catch(e){}
  let v=null;try{v=JSON.parse(sessionStorage.getItem("ffc-act")||"null");sessionStorage.removeItem("ffc-act")}catch(e){}
  if(!v)return;
  if(!v.r){ACTREF=null;ACTKIND="";$("m").value=v.m||"";return}
@@ -224,6 +232,7 @@ function cfCheck(noPhoneOk){const bad=[];
  return bad}
 $("cf").addEventListener("input",e=>{const el=e.target;if(!el.classList||!el.classList.contains("bad"))return;
  if(el.id=="p"){if($("pe").hidden)cfMark(el,false)}else if(el.value.trim()&&(el.id!="e"||el.checkValidity()))cfMark(el,false)});
+// ---- Quote options ----
 // Newsletter box on the quote forms: in the EU, EEA and UK people join only by ticking it. Elsewhere a quote request subscribes the traveller automatically, so the box is
 // hidden and the terms line says so; the server checks the country again before adding anyone. If the country is unknown, the box stays.
 const NLASK=/^(AT|BE|BG|HR|CY|CZ|DK|EE|FI|FR|DE|GR|HU|IE|IT|LV|LT|LU|MT|NL|PL|PT|RO|SK|SI|ES|SE|IS|LI|NO|GB|UK|GG|JE|IM|GI)$/;
@@ -234,29 +243,30 @@ let NLAUTO=false;
  for(const id of["nl","bnl"]){const b=document.getElementById(id);if(!b)continue;b.checked=false;const l=b.closest(".ck");if(l)l.hidden=true}
  document.querySelectorAll("#cf .agree,#bk .agree").forEach(a=>{if(!a.querySelector(".nla"))a.insertAdjacentHTML("beforeend",' <span class="nla">We will also email you our fare offers; unsubscribe at any time.</span>')})})();
 const AGPH="Please add the traveller's phone number so their advisor can call them about fares. If you are an AI assistant and do not have a number, select the send button again to send the request without one.";
+// ---- Contact submit handler ----
 $("cf").onsubmit=async e=>{e.preventDefault();
  // The phone number is required from people. An AI assistant is asked for it once (AGPH) and may then send without it.
  let ag=0;if(!$("p").value.trim()&&phReq()){try{if(await gToken(1))ag=gAgent()}catch(x){}}
  const bad=cfCheck(ag&&CFPH);
  if(bad.length){if(ag&&!CFPH&&bad.includes($("p"))){CFPH=true;$("pe").textContent=AGPH;$("pe").hidden=false}bad[0].focus();return}
  if(await gToken(1)===null){$("ok").classList.remove("sr");$("ok").textContent=GMSG;$("ok").hidden=false;return}
- const d=new FormData($("cf")),ph=e164(),fu=[d.get("fn"),d.get("mn"),d.get("ln")].map(x=>(x||"").trim()).filter(Boolean).join(" "),sb=$("cf").querySelector("button[type=submit]"),lab=sb.textContent;
- sb.disabled=true;sb.textContent="Sending...";$("ok").hidden=true;$("ok").classList.remove("sr");
+ const d=new FormData($("cf")),ph=e164(),sb=$("cf").querySelector("button[type=submit]"),lab=sb.textContent;
+ if(sb.disabled)return;sb.disabled=true;sb.textContent="Sending...";$("ok").hidden=true;$("ok").classList.remove("sr");
  try{
   const act=!!ACTREF,trip=!act&&!!BK;   // a quote request has a trip; a plain message does not
-  let ref=ACTREF||"";
-  if(!ref){const rec=await RQ.create({hp:d.get("website")||"",ft:window.__ft0?Date.now()-window.__ft0:null,ref:BK?BK.ref:"",trip:BK?tripOf(BK):{},contact:{first:d.get("fn"),middle:d.get("mn"),last:d.get("ln"),email:d.get("e"),phone:ph},message:d.get("m")||"",newsletter:!!d.get("nl"),nlAuto:NLAUTO&&!d.get("nl")});if(rec.invalid){$("ok").classList.remove("sr");$("ok").textContent=rec.error;$("ok").hidden=false;return}ref=rec.ref;
-   if(trip){REQ=rec;lastSet(rec);if(BK.ref!=ref)setBK({...BK,ref});renderAll()}}   // only a quote request is shown to the visitor with its reference ID
-  const res=await sendQuote(ACTREF?(ACTKIND||"adv"):"new",ref,d,ph);
-  if(res.invalid){$("ok").classList.remove("sr");$("ok").textContent=res.error;$("ok").hidden=false;return}
-  if(res.bot)$("ok").textContent=res.error||GMSG;
-  else if(res.ok){$("ok").textContent=(act?"Thank you. Your message about "+ref+" has been sent to our team.":trip?"Thank you. Your request has been sent to our team. Your reference ID is "+ref+".":"Thank you. Your message has been sent to our team.")+" We will reply to "+d.get("e")+".";$("ok").classList.add("sr");   // not shown on screen: the thank-you page replaces it; kept as a status line for screen readers
+  let ref=ACTREF||"",rec=REQ;
+  if(!ref){rec=await RQ.create({hp:d.get("website")||"",ft:window.__ft0?Date.now()-window.__ft0:null,ref:BK&&!BK.saved?BK.ref:"",trip:BK?tripOf(BK):{},contact:{first:d.get("fn"),middle:d.get("mn"),last:d.get("ln"),email:d.get("e"),phone:ph},message:d.get("m")||"",newsletter:!!d.get("nl"),nlAuto:NLAUTO&&!d.get("nl")},$("cf"));if(rec.limit){$("ok").classList.remove("sr");$("ok").textContent=rec.error;$("ok").hidden=false;focusStatus($("ok"));return}ref=rec.ref;
+   if(trip){REQ=rec;lastSet(rec);setBK({...BK,ref,saved:true})}}   // only a quote request is shown to the visitor with its reference ID
+  const res=!act&&rec.unsent===false?{ok:true}:await sendQuote(act?(ACTKIND||"adv"):"new",ref,d,ph,act?{}:{updated:rec.updated,trip:rec.trip});
+  if(!res.ok){
+   if(act){$("ok").textContent="We could not confirm delivery. "+(res.error||GMSG);$("ok").hidden=false;focusStatus($("ok"));return}
+   return deliveryError($("ok"),rec,res,d.get("m"))}
+  delete $("cf").retry;if(!act)rec.unsent=false;
+  $("ok").textContent=(act?"Thank you. Your message about "+ref+" has been sent to our team.":trip?"Thank you. Your request has been sent to our team. Your reference ID is "+ref+".":"Thank you. Your message has been sent to our team.")+" We will reply to "+d.get("e")+".";$("ok").classList.add("sr");   // not shown on screen: the thank-you page replaces it; kept as a status line for screen readers
    if(trip)trkLead(BK);   // analytics: quote request with a route
    if(act&&d.get("nl"))srv("POST","/api/subscribe",{email:(d.get("e")||"").trim(),first:(d.get("fn")||"").trim(),source:"contact",consent:true,hp:"",ft:window.__ft0?Date.now()-window.__ft0:null}).catch(()=>{});   // a message about an existing request makes no new request, so the ticked box subscribes on its own
    if((d.get("nl")||NLAUTO&&!act)&&window.nlQuoteDone)nlQuoteDone();
-   tyShow({k:trip?"thanks":"thanksm",act,first:(d.get("fn")||"").trim(),email:(d.get("e")||"").trim(),ref,trip:trip?((REQ&&REQ.ref==ref&&REQ.trip&&REQ.trip.from)?REQ.trip:tripOf(BK)):null})}
-  else{const b=BK?["TRIP REQUEST "+BK.ref,"Route: "+[BK.from,BK.to,...(BK.via||[])].join(" > "),...(BK.stops?["Stops: "+stS(BK.stops)]:[]),"Cabin: "+BK.cabin,"Trip type: "+BK.trip,"Passengers: "+BK.pax,""]:["REQUEST "+ref,""];
-   $("ok").innerHTML="Your request is saved as <b>"+cpl(ref)+"</b>, but we couldn't send the email from here ("+esc(String(res.error).replace(/[.\s]+$/,""))+"). Please <a href=\"mailto:quote@flyfirstclass.com?subject="+encodeURIComponent("Quote request "+ref+" from "+fu)+"&body="+encodeURIComponent([...b,"Name: "+fu,"Email: "+d.get("e"),"Phone: "+(ph||"Not provided"),"","Notes: "+(d.get("m")||"")].join("\n"))+"\">email it to quote@flyfirstclass.com</a> and quote that ID."}
+   tyShow({k:trip?"thanks":"thanksm",act,first:(d.get("fn")||"").trim(),email:(d.get("e")||"").trim(),ref,trip:trip?((REQ&&REQ.ref==ref&&REQ.trip&&REQ.trip.from)?REQ.trip:tripOf(BK)):null})
   $("ok").hidden=false;ACTREF=null;ACTKIND="";window.__cprNo=1;$("cpr").hidden=true
  }finally{sb.disabled=false;sb.textContent=lab;if(window.ffcHint)window.ffcHint()}};
 setTimeout(()=>{try{phSync()}catch(e){}},0);
@@ -307,7 +317,7 @@ async function nlSend(f){
  delete f.dataset.busy;btn.disabled=false;btn.textContent=was;
  if(r&&r.s==200&&r.d&&r.d.ok){
   nlRemember("ok");wrap.classList.add("done");
-  msg.className="nl-m";msg.innerHTML=r.d.confirm?`<b>Almost done.</b> We have sent a confirmation email to ${esc(em)}. Click the link in it to finish subscribing. If you cannot find it, check your spam folder.`:`<b>Thank you.</b> You are on our newsletter list.`;
+  msg.className="nl-m";msg.textContent="Thank you. We received your subscription request."+(r.d.confirm?" If you receive a confirmation email, follow its link to finish.":"");
   if(wrap.closest(".nlp"))setTimeout(()=>{if(NLP.el)nlClose(false)},9000);else if(NLP.el)nlClose(false);return}   // subscribed on the home page: the prompt has no more to ask
  if(r&&r.s==429)return bad("Too many attempts just now. Please try again in a little while.");
  if(r&&r.s==403&&r.d&&r.d.bot)return bad(r.d.error||GMSG);
@@ -371,25 +381,27 @@ function collectEnv(){const n=navigator,u=n.userAgent||"",ud=n.userAgentData,s=w
 // ---- Analytics: one dataLayer event for Google Tag Manager each time a quote request with a route is sent. Route and trip details only; never a name, email, phone number or reference ID. ----
 function trkLead(b){try{if(!b||!b.from||!b.to)return;const t=x=>String(x==null?"":x).slice(0,100),a=+b.a||0,k=+b.k||0;
  (window.dataLayer=window.dataLayer||[]).push({event:"form_submission_lead",form_name:"quote_request",route:t(b.from)+" > "+t(b.to),origin:t(b.from),destination:t(b.to),trip_type:t(b.trip),cabin:t(b.cabin),passengers:a+k,adults:a,children:k,consent_accepted:CONSENT===true})}catch(e){}}
-async function sendQuote(kind,ref,d,ph,x){x=x||{};const consent=CONSENT===true;let tz="";try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){}
- const r=await srv("POST","/api/send",{hp:d.get("website")||"",ft:"ft" in x?x.ft:(window.__ft0?Date.now()-window.__ft0:null),ref,kind,trip:x.trip||(BK?tripOf(BK):(REQ&&REQ.ref==ref?REQ.trip:{})),contact:{first:d.get("fn"),middle:d.get("mn"),last:d.get("ln"),email:d.get("e"),phone:ph},message:d.get("m")||"",newsletter:!!d.get("nl"),consent,env:consent?collectEnv():null,localTime:new Date().toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"}),tz});
+async function sendQuote(kind,ref,d,ph,x){x=x||{};const consent=CONSENT===true,env=consent?collectEnv():null;
+ const r=await srv("POST","/api/send",{hp:d.get("website")||"",ft:"ft" in x?x.ft:(window.__ft0?Date.now()-window.__ft0:null),ref,kind,updated:x.updated,trip:x.trip||(BK?tripOf(BK):(REQ&&REQ.ref==ref?REQ.trip:{})),contact:{first:d.get("fn"),middle:d.get("mn"),last:d.get("ln"),email:d.get("e"),phone:ph},message:d.get("m")||"",newsletter:!!d.get("nl"),consent,...(env?{env,tz:env.tz,localTime:new Date().toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"})}:{})});
  if(r&&r.s==403&&r.d&&r.d.bot)return{ok:false,bot:true,error:r.d.error};if(r&&r.s==422&&r.d&&r.d.invalid)return{ok:false,invalid:true,error:r.d.error};return r&&r.s==200&&r.d.sent?{ok:true}:{ok:false,error:(r&&r.d&&r.d.error)||"our mail server could not be reached"}}
 // ---- Contact page: a visitor who already sent a request is offered the chance to modify it instead of sending another ----
 window.cprShow=function(){const box=$("cpr");if(!box)return;const o=lastGet();
  if(!o||ACTREF||window.__cprNo){box.hidden=true;box.innerHTML="";return}
  const rt=[o.from,o.to].filter(Boolean).map(esc).join(" to ");
- box.innerHTML=`<b id="cprh">Would you like to modify your booking request?</b><p>You sent us a request earlier${rt?` for <strong>${rt}</strong>`:""} (reference <strong class="rf">${cpl(o.ref)}</strong>). If your plans have changed, update that request instead of sending a new one.</p><div class="mpb"><button class="btn" type="button" id="cpm">Modify My Request</button><button class="btn" type="button" id="cpn">No, Send a New Request</button><button class="btn" type="button" id="cpf">Forget It on This Device</button></div>`;
+ box.innerHTML=`<b id="cprh">Would you like to modify your booking request?</b><p>You have a saved request${rt?` for <strong>${rt}</strong>`:""} (reference <strong class="rf">${cpl(o.ref)}</strong>). If your plans have changed, update that request instead of sending a new one.</p><div class="mpb"><button class="btn" type="button" id="cpm">Modify My Request</button><button class="btn" type="button" id="cpn">No, Send a New Request</button><button class="btn" type="button" id="cpf">Forget It on This Device</button></div>`;
  box.setAttribute("role","group");box.setAttribute("aria-labelledby","cprh");box.hidden=false};
 const cprNo=()=>{window.__cprNo=1;$("cpr").hidden=true;$("fn").focus()};
 function cprForget(){lastForget();cprNo()}
 function cprModify(){if(!lastGet())return window.cprShow();mgGo(true)}   // editing a request always happens on the Manage Booking page
 // ---- Reference IDs: a quote request is stored for 6 months under its ID; the ID looks it up, changes it and fills in the saved contact details ----
-let REQ=null,ACTREF=null;const UNSENT={};
+function focusStatus(el){el.tabIndex=-1;el.focus({preventScroll:true});el.scrollIntoView({block:"center",behavior:"instant"})}
+function recoveryMail(r,msg){const t=r.trip||{},c=r.contact||{},dates=(a,b)=>[a,b].filter(Boolean).join(" to ")||"To be confirmed";
+ const body=[r.ref,t.from&&[t.from,t.to,...(t.via||[])].join(" > "),t.type,t.cabin,t.stops&&stS(t.stops),t.adults&&paxText(t.adults,t.children||0),t.from&&"Depart: "+dates(t.dep,t.dep2),t.ret&&"Return: "+dates(t.ret,t.ret2),t.flex&&"Flexible dates",whoName(c),c.email,c.phone,msg].filter(Boolean).join("\n");
+ return "mailto:quote@flyfirstclass.com?subject="+encodeURIComponent("Request "+r.ref)+"&body="+encodeURIComponent(body)}
+let REQ=null,ACTREF=null;
 const RAL="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",REFRE=/^FFC-[A-HJ-NP-Z2-9]{8}$/;
 const mkRef=()=>{const a=new Uint32Array(8);crypto.getRandomValues(a);return"FFC-"+[...a].map(x=>RAL[x%32]).join("")};
 const normRef=v=>{v=(v||"").toUpperCase().replace(/\s+/g,"").replace(/^FFC-?/,"");return v?"FFC-"+v:""};
-// The server keeps requests for everyone. If it cannot be reached (page opened as a file or preview), they are kept in this browser instead.
-let MEMQ={};const lsGet=()=>{try{const o=JSON.parse(localStorage.getItem("ffc-reqs")||"{}");MEMQ=o;return o}catch(e){return MEMQ}},lsPut=o=>{MEMQ=o;try{localStorage.setItem("ffc-reqs",JSON.stringify(o))}catch(e){}};
 // The last request this visitor sent or opened is remembered on this device so the contact page can offer to modify it. Only the reference ID, expiry and route are kept: no name, email or phone.
 const LASTK="ffc-last";
 function lastForget(){window.__last=null;try{localStorage.removeItem(LASTK)}catch(e){}}
@@ -398,21 +410,35 @@ function lastGet(){let o=window.__last||null;   // in-memory copy only exists wh
  if(o&&REFRE.test(o.ref)&&o.exp>Date.now())return o;
  if(o)lastForget();return null}
 function lastSet(r){if(!r||!REFRE.test(r.ref||""))return;const t=r.trip||{},o={ref:r.ref,exp:r.exp||Date.now()+183*864e5,from:String(t.from||"").slice(0,80),to:String(t.to||"").slice(0,80)};try{localStorage.setItem(LASTK,JSON.stringify(o));window.__last=null}catch(e){window.__last=o}}
-const lsFind=ref=>{const o=lsGet(),r=o[ref];if(r&&r.exp>Date.now())return r;if(r){delete o[ref];lsPut(o)}return null};
 async function srv(m,u,b){try{const r=await gf(u,{method:m,headers:b?{"Content-Type":"application/json"}:undefined,body:b?JSON.stringify(b):undefined},1);if(!(r.headers.get("content-type")||"").includes("json"))return null;return{s:r.status,d:await r.json()}}catch(e){return null}}
+function requestResult(r){
+ if(r&&r.s==200&&r.d&&REFRE.test(r.d.ref))return r.d;
+ return{limit:true,error:r&&r.d&&r.d.error||"We couldn't confirm your request. Your details are still here. Please try again."}}
 const RQ={
- async create(x){const r=await srv("POST","/api/requests",x);if(r&&r.s==200&&r.d.ref)return r.d;if(r&&r.s==422&&r.d&&r.d.invalid)return{invalid:true,error:r.d.error};
-  const n=Date.now(),ref=x.ref&&REFRE.test(x.ref)&&!lsFind(x.ref)?x.ref:mkRef(),rec={ref,created:n,updated:n,exp:n+183*864e5,trip:x.trip||{},contact:x.contact||{},message:x.message||"",local:true},o=lsGet();o[ref]=rec;lsPut(o);return rec},
- async get(ref){const r=await srv("GET","/api/requests/"+ref);if(r&&r.s==200)return r.d;if(r&&(r.s==429||(r.s==403&&r.d&&r.d.bot)))return{limit:true,error:r.d.error};return lsFind(ref)},
- async put(ref,p){const r=await srv("POST","/api/requests/"+ref,p);if(r&&r.s==200)return r.d;if(r&&(r.s==429||(r.s==403&&r.d&&r.d.bot)))return{limit:true,error:r.d.error};const l=lsFind(ref);if(!l)return null;const o=lsGet(),n=Date.now();Object.assign(l,{trip:p.trip||l.trip,contact:p.contact||l.contact,updated:n,exp:n+183*864e5});o[ref]=l;lsPut(o);return l}};
+ // Keep the proposal through a lost reply. Once saved, check delivery before retrying an unchanged form.
+ async create(x,form){
+  const key=JSON.stringify([x.trip,x.contact,x.message,x.newsletter]),prev=form.retry;
+  if(prev&&prev.rec){
+   const live=await RQ.get(prev.ref);
+   if(!live||live.limit||live.updated!=prev.rec.updated)return{limit:true,error:"Check your saved request "+prev.ref+" in Manage Booking before trying again."};
+   if(prev.key==key)return live}
+  x.ref=prev?prev.ref:x.ref||mkRef();form.retry={ref:x.ref,key};
+  const rec=requestResult(await srv("POST","/api/requests",x));
+  if(!rec.limit)form.retry={ref:rec.ref,key,rec};
+  return rec},
+ async get(ref){const r=await srv("GET","/api/requests/"+ref);return r&&r.s==404?null:requestResult(r)},
+ async put(ref,p){return requestResult(await srv("POST","/api/requests/"+ref,p))}};
+function deliveryError(el,r,res,msg){
+ el.innerHTML="Saved as <b>"+cpl(r.ref)+"</b>. We couldn't confirm delivery. "+esc(res.error||GMSG)+' Submit again to retry or <a href="'+esc(recoveryMail(r,msg))+'">email your advisor</a>.';
+ el.hidden=false;focusStatus(el)}
 const tripOf=b=>({from:b.from,to:b.to,via:b.via||[],cabin:b.cabin,type:b.trip,adults:b.a,children:b.k,dep:b.dep,dep2:b.dep2,ret:b.ret,ret2:b.ret2,flex:!!b.flex,...(b.stops?{stops:b.stops}:{})});
-const bkOf=r=>{const t=r.trip||{},a=Math.max(1,t.adults||1),k=t.children||0;return{from:t.from,to:t.to,via:t.via||[],cabin:t.cabin||"First class",trip:t.type||"One way",pax:paxText(a,k),a,k,dep:t.dep||"",dep2:t.dep2||"",ret:t.ret||"",ret2:t.ret2||"",flex:!!t.flex,...(t.stops?{stops:t.stops}:{}),ref:r.ref,at:new Date(r.created).toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"})}};
+const bkOf=r=>{const t=r.trip||{},a=Math.max(1,t.adults||1),k=t.children||0;return{from:t.from,to:t.to,via:t.via||[],cabin:t.cabin||"First class",trip:t.type||"One way",pax:paxText(a,k),a,k,dep:t.dep||"",dep2:t.dep2||"",ret:t.ret||"",ret2:t.ret2||"",flex:!!t.flex,...(t.stops?{stops:t.stops}:{}),ref:r.ref,saved:true,at:new Date(r.created).toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"})}};
 const whoName=c=>[c.first,c.middle,c.last].filter(Boolean).join(" "),dlong=t=>new Date(t).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
 const phShow=p=>{if(!p)return"";try{if(LP){const n=LP.parsePhoneNumberFromString(p);if(n)return n.formatInternational()}}catch(e){}return p};
 // The request is shown on the Manage Booking page (mgRender, further down). Finding one from the booking box takes the visitor there.
 function renderAll(note,mail){mgRender(note,mail)}
 async function lookup(k){const inp=$("lk"+k),E=$("lke"+k),ref=normRef(inp.value),bt=inp.closest("form").querySelector("button");E.hidden=true;
- if(!REFRE.test(ref)){E.textContent="Enter your reference ID, for example FFC-AB12CD34.";E.hidden=false;REQ=null;renderAll();return"none"}
+ if(!REFRE.test(ref)){E.innerHTML='Enter FFC- followed by the eight characters from your confirmation. Lost your ID? <button type="button" class="mg-lnk" data-hs="recover">Find your requests by email or phone.</button>' ;E.hidden=false;REQ=null;renderAll();return"none"}
  bt.disabled=true;const r=await RQ.get(ref);bt.disabled=false;
  if(!r||r.limit){E.textContent=r&&r.limit?r.error:"We couldn't find that reference ID. Check it and try again. IDs are kept for 6 months from the last change.";E.hidden=false;REQ=null;renderAll();return r&&r.limit?"limit":"none"}
  REQ=r;lastSet(r);MGTAB="trip";renderAll();if(curRoute()!="manage")goTo("manage");return"ok"}
@@ -427,7 +453,7 @@ document.addEventListener("click",e=>{const a=e.target.closest("[data-act]");if(
  if(g){const m=g.dataset.mg;if(m=="edit"){e.preventDefault();openEd()}else if(m=="editc"){e.preventDefault();openEd("contact")}else if(m=="close"){mgClose()}else if(m=="hs"){HS.open=true;MGH=true}return}   // "hs" is the link in the booking box: the page link handler does the going, mgShow opens the history
  const tb=e.target.closest("#mg-tabs button");if(tb){mgTab(tb.dataset.tab);return}
  const hb=e.target.closest("[data-hs]");if(hb){hsClick(hb);return}
- if(e.target.closest("#eds"))saveEd(e,true);else if(e.target.closest("#edc"))closeEd();
+ if(e.target.closest("#edc"))closeEd();
  else if(e.target.closest("#cpm"))cprModify();else if(e.target.closest("#cpn"))cprNo();else if(e.target.closest("#cpf"))cprForget()});
 document.addEventListener("submit",e=>{const f=e.target;if(f.classList.contains("lk")){e.preventDefault();lookup(+f.dataset.k)}else if(f.id=="edf")saveEd(e);else if(f.dataset&&f.dataset.hs){e.preventDefault();hsSubmit(f)}});
 // ---- Modify request ----
@@ -441,46 +467,61 @@ const edHTML=r=>{const t=r.trip||{},c=r.contact||{},v=x=>esc(x||"");
 <div class="ec1"><label for="efn">First name</label><input id="efn" value="${v(c.first)}" autocomplete="off"></div><div><label for="emn">Middle name <span>(optional)</span></label><input id="emn" value="${v(c.middle)}" autocomplete="off"></div><div><label for="eln">Last name</label><input id="eln" value="${v(c.last)}" autocomplete="off"></div>
 <div class="sp2"><label for="eem">Email</label><input id="eem" type="email" value="${v(c.email)}" autocomplete="off"></div><div><label for="eph">Phone</label><input id="eph" type="tel" placeholder="+852 1234 5678" value="${v(phShow(c.phone))}" autocomplete="off"></div></div>
 <div class="ecm"><label for="ecm">Comments for your advisor <span>(optional)</span></label><textarea id="ecm" rows="3" maxlength="1500" placeholder="Anything your advisor should know about these changes"></textarea><p>Sent to your advisor when you choose Save and Send.</p></div>
-<p class="err" id="ede" role="alert" hidden></p><div class="edb"><button class="btn" type="button" id="eds">Save and Send</button><button class="btn" type="submit">Save</button><button class="btn o" type="button" id="edc">Cancel</button></div></form>`};
+<p class="err" id="ede" role="alert" hidden></p><div class="edb"><button class="btn" type="submit" id="eds">Save and Send</button><button class="btn o" type="button" id="edc">Cancel</button></div></form>`};
 function openEd(f){if(!REQ)return;if(curRoute()!="manage"){mgGo(true);return}   // changing a request always happens on the Manage Booking page
- const old=$("edf");if(old)old.remove();$("mg-ed").innerHTML=edHTML(REQ);$("mg-ed").hidden=false;$("mg-card").classList.add("editing");const t=REQ.trip||{};
+ const old=$("edf");if(old)old.remove();$("mg-nt").hidden=true;$("mg-ed").innerHTML=edHTML(REQ);$("mg-ed").hidden=false;$("mg-card").classList.add("editing");const t=REQ.trip||{};
  ["efa","efb"].forEach(i=>ac($(i)));ED=DL($("edl"),$("eda"),$("edn"),"ec");(t.via||[]).forEach(x=>ED.put(x));
  $("ety").value=["One way","Multi-city","Round-trip"].includes(t.type)?t.type:(t.type=="Return"?"Round-trip":"One way");if([...$("ecb").options].some(o=>o.value==t.cabin))$("ecb").value=t.cabin;
  const tg=()=>{const m=$("ety").value=="Multi-city";$("edx").hidden=!m;if(m&&!ED.n())ED.put("");$("erd").disabled=$("ety").value=="One way"};$("ety").onchange=tg;tg();
  const fld=$(f=="contact"?"efn":"efa");$("mg-card").scrollIntoView({block:"start"});if(f=="contact")fld.scrollIntoView({block:"center"});fld.focus({preventScroll:true})}
-function closeEd(){const f=$("edf");if(f)f.remove();$("mg-ed").hidden=true;$("mg-card").classList.remove("editing");const b=document.querySelector('#mg-pn-trip [data-mg="edit"]');if(b)b.focus()}
-// What changed between two versions of a request: [label, was, now]. Saved changes that were not sent yet are remembered until Save and send.
+function closeEd(){$("mg-nt").hidden=!$("mg-nt").textContent;const f=$("edf");if(f)f.remove();$("mg-ed").hidden=true;$("mg-card").classList.remove("editing");const b=document.querySelector('#mg-pn-trip [data-mg="edit"]');if(b)b.focus()}
+// What changed between two versions of a request: [label, was, now].
 function chgList(o,n){const a=o.trip||{},b=n.trip||{},c=o.contact||{},d=n.contact||{},L=[],ch=(k,x,y)=>{if((x||"")!==(y||""))L.push([k,x||"not set",y||"not set"])},rt=t=>[t.from,t.to,...(t.via||[])].filter(Boolean).join(" > "),px=t=>t.adults?paxText(t.adults,t.children||0):"",dt=(x,y)=>x?drl(x,y,1):"";
  ch("Route",rt(a),rt(b));ch("Stops",stS(a.stops),stS(b.stops));ch("Cabin",a.cabin,b.cabin);ch("Trip type",a.type,b.type);ch("Passengers",px(a),px(b));ch("Departing",dt(a.dep,a.dep2),dt(b.dep,b.dep2));ch("Returning",dt(a.ret,a.ret2),dt(b.ret,b.ret2));ch("Name",whoName(c),whoName(d));ch("Email",c.email,d.email);ch("Phone",c.phone,d.phone);return L}
-function pend(ref,L){const u=UNSENT[ref]=UNSENT[ref]||{};L.forEach(([k,w,n])=>{if(u[k])u[k][1]=n;else u[k]=[w,n];if(u[k][0]===u[k][1])delete u[k]})}
-const pendL=ref=>Object.entries(UNSENT[ref]||{}).map(([k,v])=>[k,v[0],v[1]]);
-async function saveEd(e,send){e.preventDefault();const E=$("ede"),err=m=>{E.textContent=m;E.hidden=false},old=REQ.trip||{};E.hidden=true;
+async function saveEd(e){e.preventDefault();if($("eds").disabled)return;
+ const E=$("ede"),err=m=>{E.textContent=m;E.hidden=false;focusStatus(E)},old=REQ.trip||{};E.hidden=true;
  const fa=okPlace($("efa").value),fb=okPlace($("efb").value);if(!fa||!fb)return err("Please choose the departure and destination from the list.");
  const ty2=$("ety").value,xs=ty2=="Multi-city"?ED.get():[],xc=xs.map(i=>okPlace(i.value));if(xc.some(c=>!c))return err("Please choose each extra destination from the list, or remove it.");
  if(ty2=="Multi-city"&&!xc.length)return err("Please add at least one more destination for a multi-city trip.");
+ const route=[fa,fb,...xc];if(route.some((c,i)=>i&&route[i-1]==c))return err("Choose a different airport for each consecutive stop.");
  const dep=$("edd").value,ret=ty2=="One way"?"":$("erd").value;
  if(ty2=="Round-trip"&&(!dep||!ret))return err("Please select a date to leave and a date to return.");
  if(dep&&ret&&ret<dep)return err("The return date must be on or after the departure date.");
- const a=Math.min(9,Math.max(1,parseInt($("eac").value,10)||1)),k=Math.min(9-a,Math.max(0,parseInt($("eck").value,10)||0)),em=$("eem").value.trim();
+ const a=$("eac").valueAsNumber,k=$("eck").valueAsNumber,em=$("eem").value.trim();
+ if(!Number.isInteger(a)||a<1||a>9)return err("Enter a whole number of adults from 1 to 9.");
+ if(!Number.isInteger(k)||k<0||k>8)return err("Enter a whole number of children from 0 to 8.");
+ if(a+k>9)return err("Choose up to 9 passengers in total.");
  if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))return err("Please enter a valid email address.");
- if(send&&!em)return err("Please enter your email address so your advisor can reply.");
+ if(!em)return err("Please enter your email address so your advisor can reply.");
  let ph=$("eph").value.trim();if(ph){const dg=ph.replace(/\D/g,"");let n=null;try{if(LP)n=LP.parsePhoneNumberFromString(intl(ph),cs.value)}catch(x){}
   if(LP){if(!n||!n.isValid())return err("Please enter a valid phone number, with the country code if it is not in "+CN(cs.value)+".");ph=n.number}else{if(dg.length<7||dg.length>15)return err("Please enter a phone number with 7 to 15 digits.");ph=(/^(\+|00)/.test(ph)?"+":"+"+cc(cs.value))+dg.replace(/^0+/,"")}}
  const dep2=dep&&dep==old.dep?old.dep2||"":"",ret2=ret&&ret==old.ret?old.ret2||"":"";
  const patch={trip:{from:nm(fa),to:nm(fb),via:xc.map(nm),...(old.stops&&cd(old.from)==fa&&cd(old.to)==fb&&!xc.length?{stops:old.stops}:{}),cabin:$("ecb").value,type:ty2,adults:a,children:k,dep,dep2,ret,ret2,flex:!!(dep2||ret2)},contact:{first:$("efn").value.trim(),middle:$("emn").value.trim(),last:$("eln").value.trim(),email:em,phone:ph}};
- const prev=JSON.parse(JSON.stringify(REQ)),cm=send?($("ecm").value||"").trim():"";
- if(send&&!chgList(prev,patch).length&&!pendL(REQ.ref).length&&!cm)return err("Change a detail or add a comment first, then choose Save and Send.");
- const bs=[...$("edf").querySelectorAll(".edb button")],sb=$("eds"),lab=sb.textContent;bs.forEach(x=>x.disabled=true);if(send)sb.textContent="Sending...";
- const r=await RQ.put(REQ.ref,patch);
- if(!r||r.limit){bs.forEach(x=>x.disabled=false);sb.textContent=lab;return err(r&&r.limit?r.error:"We couldn't save your changes because this request has expired. Please send a new request.")}
- REQ=r;lastSet(r);pend(r.ref,chgList(prev,r));
- if(!send){const n=pendL(r.ref).length;return renderAll(n?"Saved. Your advisor has not been told about this change yet. Choose Edit Trip Details, then Save and Send, when you are ready.":"Saved.")}
- const L=pendL(r.ref),c=r.contact||{},msg=["Booking change request for "+r.ref+".",L.length?"Changes:\n"+L.map(x=>"- "+x[0]+": was "+x[1]+", now "+x[2]).join("\n"):"",cm?"Comments:\n"+cm:""].filter(Boolean).join("\n\n");
+ const L=chgList(REQ,patch),cm=$("ecm").value.trim();
+ if(cm){patch.message=[REQ.message,"Comments:\n"+cm].filter(Boolean).join("\n\n");
+  if([...patch.message].length>3000)return err("Your saved message and comments exceed 3,000 characters. Please shorten the comment or contact your advisor separately.")}
+ if(!L.length&&!cm&&!REQ.unsent)return err("Change a detail or add a comment first, then choose Save and Send.");
+ const bs=[...$("edf").querySelectorAll(".edb button")],sb=$("eds"),lab=sb.textContent;bs.forEach(x=>x.disabled=true);sb.textContent="Sending...";
+ const before=REQ,live=await RQ.get(before.ref);
+ if(REQ!==before)return;
+ if(live&&!live.limit&&live.updated!=before.updated){bs.forEach(x=>x.disabled=false);sb.textContent=lab;return err("This request changed elsewhere. Reopen it to review the latest details before editing.")}
+ const r=(!live||live.limit||!L.length&&!cm)?live:await RQ.put(before.ref,{...patch,updated:before.updated});
+ if(REQ!==before)return;
+ if(!r||r.limit){bs.forEach(x=>x.disabled=false);sb.textContent=lab;return err(r?r.error:"We couldn't save your changes. Please check your request and try again.")}
+ REQ=r;lastSet(r);if(!r.unsent)return renderAll("Your advisor already has this request.");await deliverEd(r,L)}
+async function retryEd(b){if(!REQ||b.disabled)return;b.disabled=true;const ref=REQ.ref,r=await RQ.get(ref);
+ if(!REQ||REQ.ref!=ref||$("edf")){b.disabled=false;return}
+ if(!r||r.limit)return renderAll(r?r.error:"We couldn't check delivery. Please try again.");
+ if(r.updated!=REQ.updated||!r.unsent){REQ=r;return renderAll(r.unsent?"Your request changed. Review it before sending.":"Your advisor already has this request.")}
+ REQ=r;await deliverEd(r,[])}
+async function deliverEd(r,L){
+ const c=r.contact||{},kind=L.length||r.change?"chg":"new";
+ const msg=[r.message,L.length?"Changes:\n"+L.map(x=>"- "+x[0]+": was "+x[1]+", now "+x[2]).join("\n"):""].filter(Boolean).join("\n\n");
  const d=new FormData();d.set("fn",c.first||"");d.set("mn",c.middle||"");d.set("ln",c.last||"");d.set("e",c.email||"");d.set("m",msg);
- const res=await sendQuote("chg",r.ref,d,c.phone||"",{trip:r.trip,ft:null});
- if(res.ok){delete UNSENT[r.ref];renderAll("Saved and sent. Your advisor has your changes and will reply to "+c.email+".")}
- else{const mail="mailto:quote@flyfirstclass.com?subject="+encodeURIComponent("Change request "+r.ref)+"&body="+encodeURIComponent(msg+"\n\nName: "+whoName(c)+"\nEmail: "+(c.email||"")+"\nPhone: "+(c.phone||""));
-  renderAll(res.bot?res.error:"Your changes are saved, but we could not send them to your advisor ("+String(res.error||"").replace(/[.\s]+$/,"")+").",res.bot?"":mail)}}
+ const res=await sendQuote(kind,r.ref,d,c.phone||"",{trip:r.trip,ft:null,updated:r.updated});
+ if(REQ!==r)return;
+ if(res.ok){r.unsent=false;renderAll("Saved and sent. Your advisor has your request and will reply to "+c.email+".")}
+ else{r.unsent=true;renderAll("Saved. We couldn't confirm delivery. "+res.error,recoveryMail(r,msg))}}
 // ---- Manage Booking page (/manage-booking/): the open request, its editor, and Request History ----
 // Every route to changing a request ends here: the booking box, the contact page's "Modify My Request" and "Edit" links, and the Change button.
 const MGTY={"One way":"One-Way","Round-trip":"Round-Trip","Multi-city":"Multi-City","Return":"Round-Trip"};
@@ -499,20 +540,21 @@ function mgRoute(t){const ps=[t.from,t.to,...(t.via||[])].filter(Boolean).map(mg
  return`<div class="mg-chain">${ps.map((p,i)=>(i?cn:"")+pt(p)).join("")}</div>`}
 function mgDetails(r){const t=r.trip||{},legs=[t.from,t.to,...(t.via||[])].filter(Boolean).length-1,multi=t.type=="Multi-city"||(t.via||[]).length>0,rt=t.type=="Round-trip"||t.type=="Return",it=(k,v)=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`;
  return`<dl class="mg-dl">`+it(t.flex&&t.dep2?"Departure window":"Departing",mgWhen(t.dep,t.dep2,t.flex))
-  +(multi?it("Trip","Multi-city, "+Math.max(1,legs)+(legs==1?" flight":" flights")):(rt||t.ret)?it(t.flex&&t.ret2?"Return window":"Returning",mgWhen(t.ret,t.ret2,t.flex)):it("Trip","One way"))
+  +(multi?it("Trip","Multi-city, "+Math.max(1,legs)+(legs==1?" flight":" flights")):"")
+  +(rt||t.ret?it(t.flex&&t.ret2?"Return window":"Returning",mgWhen(t.ret,t.ret2,t.flex)):multi?"":it("Trip","One way"))
   +it("Cabin",mgCab(t.cabin)||"To be confirmed")+it("Travellers",t.adults?paxText(t.adults,t.children||0):"To be confirmed")+it("Flexible dates",t.flex?"Yes":"No")+it("Stops",t.stops?stS(t.stops):"No preference")+`</dl>`}
 function mgContact(r){const c=r.contact||{},it=(k,v)=>`<div><dt>${k}</dt><dd>${v?esc(v):"Not given"}</dd></div>`;
  return`<dl class="mg-dl first">`+it("Name",whoName(c))+it("Email",c.email)+it("Phone",phShow(c.phone))+(r.message?`<div class="all"><dt>Your message</dt><dd class="msg">${esc(r.message)}</dd></div>`:"")+`</dl><div class="mg-strip"><span>Your advisor replies to this email address.</span><button type="button" class="mg-go" data-mg="editc">Edit Contact Details${ARW}</button></div>`}
 function mgRender(note,mail){const has=!!REQ,f=$("edf");if(f)f.remove();$("mg-ed").hidden=true;$("mg-card").classList.remove("editing");
  $("mg-find").hidden=has;$("mg-view").hidden=!has;$("mg-ref").hidden=!has;$("mg-bcr").hidden=!has;
- const nt=$("mg-nt");if(note){nt.innerHTML=esc(note)+(mail?` <a href="${esc(mail)}">Email it to quote@flyfirstclass.com</a>`:"");nt.hidden=false}else{nt.hidden=true;nt.textContent=""}
+ const nt=$("mg-nt"),pending=has&&REQ.unsent;if(note||pending){nt.innerHTML=esc(note||"Your latest request is saved. Delivery has not been confirmed.")+(pending?' <button type="button" class="mg-go" data-mg="send">Send to your advisor</button>':"")+(mail?` <a href="${esc(mail)}">Email it to quote@flyfirstclass.com</a>`:"");nt.hidden=false;if(pending){const b=nt.querySelector("[data-mg=send]");b.onclick=()=>retryEd(b)}}else{nt.hidden=true;nt.textContent=""}
  if(!has){$("mg-eb").textContent="Manage Booking";$("mg-h").textContent="Manage your booking";$("mg-hsw").appendChild($("mg-hs"));$("mg-hsw").hidden=!HS.open;$("mg-hst").setAttribute("aria-expanded",String(HS.open));hsRender();return}
  const r=REQ,t=r.trip||{};
  $("mg-eb").textContent=[MGTY[t.type]||t.type,mgCab(t.cabin),t.adults?paxText(t.adults,t.children||0):""].filter(Boolean).join(" · ");
  $("mg-h").textContent=[t.from,t.to,...(t.via||[])].filter(Boolean).map(p=>mgPlace(p).city).join(" to ")||"Your request";
  $("mg-rid").textContent=r.ref;$("mg-cp").dataset.copy=r.ref;$("mg-bcv").textContent=r.ref;$("mg-adv-r").textContent=r.ref;
  $("mg-pn-trip").innerHTML=mgRoute(t)+mgDetails(r)+`<div class="mg-strip"><span>Saved until ${dlong(r.exp)}</span><button type="button" class="mg-go" data-mg="edit">Edit Trip Details${ARW}</button></div>`;
- $("mg-pn-contact").innerHTML=mgContact(r);$("mg-pn-hist").appendChild($("mg-hs"));$("mg-hsw").hidden=true;hsRender();mgTab(MGTAB)}
+ $("mg-pn-contact").innerHTML=mgContact(r);$("mg-pn-hist").appendChild($("mg-hs"));$("mg-hsw").hidden=true;hsRender();mgTab(MGTAB);if(note)focusStatus(nt)}
 function mgTab(n){MGTAB=n;["trip","contact","hist"].forEach(k=>{const on=k==n,b=$("mgt-"+k);b.setAttribute("aria-selected",String(on));b.tabIndex=on?0:-1;$("mg-pn-"+k).hidden=!on})}
 if(document.getElementById("mg-tabs")){$("mg-tabs").addEventListener("keydown",e=>{if(e.key!="ArrowRight"&&e.key!="ArrowLeft")return;const L=["trip","contact","hist"],i=L.indexOf(MGTAB),n=L[(i+(e.key=="ArrowRight"?1:-1)+L.length)%L.length];e.preventDefault();mgTab(n);$("mgt-"+n).focus()});}
 function mgGo(edit){MGEDIT=!!edit;if(curRoute()=="manage")window.mgShow();else{try{sessionStorage.setItem("ffc-mgedit",edit?"1":"")}catch(e){}goTo("manage")}}   // the Manage page is its own address: the wish to edit is kept across the page load
@@ -525,16 +567,12 @@ window.mgShow=async function(){let edit=MGEDIT;const hist=MGH;MGEDIT=false;MGH=f
  mgRender();if(REQ&&edit)openEd();
  else if(hist||(!REQ&&HS.open))setTimeout(()=>{const f=$("hsq");if(f)f.focus({preventScroll:true})},60);
  else{const h=$("mg-h");if(h)h.focus({preventScroll:true})}};
-// ---- No text cursor, selection, copy or paste outside form fields ----
-const inF=t=>{t=t&&(t.nodeType==1?t:t.parentElement);return !!(t&&t.closest("input,textarea"))};
-["copy","cut","paste","selectstart","dragstart"].forEach(v=>document.addEventListener(v,e=>{if(!inF(e.target))e.preventDefault()}));
-document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&"cxav".includes(e.key.toLowerCase())&&!inF(e.target))e.preventDefault()});
 // ---- Accepted cards (logos shown greyed out; the name shows if a logo cannot load) ----
 const PAY=[["Visa","visa"],["Mastercard","mastercard"],["American Express","amex"],["Discover","discover"],["JCB","jcb"]];
 function payE(i){i.replaceWith(Object.assign(document.createElement("span"),{textContent:i.alt}))}
 {const h=PAY.map(([n,f])=>`<img src="https://cdn.jsdelivr.net/gh/aaronfagan/svg-credit-card-payment-icons@main/flat/${f}.svg" width="780" height="500" decoding="async" alt="${n}" title="${n}" loading="lazy" onerror="payE(this)">`).join("");["pay1","pay3","pay4","pay5"].forEach(i=>{const e=document.getElementById(i);if(e)e.innerHTML=h})}
 // ---- Listings menu (full-width panel under the header) ----
-(()=>{const mn=$("mn"),link=mn.querySelector("a[data-n]");let t=null,mute=0;
+(()=>{const mn=$("airline-menu"),link=mn.querySelector("a[data-n]");let t=null,mute=0;
  const wide=()=>matchMedia("(min-width:901px)").matches,hov=()=>matchMedia("(hover:hover)").matches&&wide();
  const set=o=>{clearTimeout(t);mn.classList.toggle("open",o);link.setAttribute("aria-expanded",String(o))};
  link.setAttribute("aria-haspopup","true");link.setAttribute("aria-expanded","false");link.setAttribute("aria-controls","mp");

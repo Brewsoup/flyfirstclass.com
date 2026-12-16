@@ -36,6 +36,7 @@ const json = (route, body, status = 200) => route.fulfill({ status, contentType:
       if (u.includes("/api/guard")) return json(r, { on: false });
       if (u.includes("/api/send")) return json(r, { sent: true });
       if (/\/api\/requests\/FFC-AB23CD45/.test(u)) return json(r, { ref: "FFC-AB23CD45", created: 1790000000000, updated: 1790000000000, exp: 4102444800000, trip: { from: "New York (JFK)", to: "London (LHR)", cabin: "First class", type: "Round-trip", adults: 1, children: 0, dep: "2027-01-10", ret: "2027-01-20" }, contact: { first: "Test", last: "Person", email: "test@example.com", phone: "" }, message: "" });
+      if (/\/api\/requests$/.test(u) && r.request().method() === "POST") { const b = r.request().postDataJSON(); return json(r, { ref: b.ref || "FFC-AB23CD45", created: 1790000000000, updated: 1790000000000, exp: 4102444800000, trip: b.trip || {}, contact: b.contact || {}, message: b.message || "", unsent: true, change: false }); }
       if (u.includes("/api/geo")) return json(r, { airport: "JFK", airportCity: "New York", city: "New York", countryCode: "US", country: "United States", code: "ny" });
       return json(r, {}, 404);
     });
@@ -171,6 +172,7 @@ const json = (route, body, status = 200) => route.fulfill({ status, contentType:
     if (card) {
       await card.click(); await p.waitForTimeout(600);
       await pickDates(p);
+      for (const [id, v] of [["bfn", "Test"], ["bln", "Person"], ["bem", "test@example.com"], ["bph", "2125550106"]]) await p.fill("#" + id, v);
       await p.evaluate(() => document.getElementById("bf").requestSubmit());
       await p.waitForTimeout(2500);
       info.afterSubmit = await p.evaluate(SHOW);

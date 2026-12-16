@@ -86,12 +86,12 @@ function parse_offers($j, $cl, &$raw) {
         if (!$good) continue;
         $it = [];
         foreach ($segs as $s) { $mc = $s['marketing_carrier'] ?? []; $it[] = ($mc['iata_code'] ?? '') ?: (($mc['name'] ?? '') ?: '??'); }
-        if (all_ok($it, $cl)) {                  // cheapest fare before taxes (USD) among partner airlines: overall (px) and per airline when one airline flies every leg (pxa)
-            $usd = to_usd($of['base_amount'] ?? null, ($of['base_currency'] ?? '') ?: ($of['total_currency'] ?? ''));
-            if ($usd !== null && $usd > 0) {
-                if (!isset($raw['px'][$cl]) || $usd < $raw['px'][$cl]) $raw['px'][$cl] = $usd;
-                if (count(array_unique($it)) === 1 && (!isset($raw['pxa'][$cl][$it[0]]) || $usd < $raw['pxa'][$cl][$it[0]])) $raw['pxa'][$cl][$it[0]] = $usd;
-            }
+        if (!all_ok($it, $cl)) continue;
+        // cheapest fare before taxes (USD) among partner airlines: overall (px) and per airline when one airline flies every leg (pxa)
+        $usd = to_usd($of['base_amount'] ?? null, ($of['base_currency'] ?? '') ?: ($of['total_currency'] ?? ''));
+        if ($usd !== null && $usd > 0) {
+            if (!isset($raw['px'][$cl]) || $usd < $raw['px'][$cl]) $raw['px'][$cl] = $usd;
+            if (count(array_unique($it)) === 1 && (!isset($raw['pxa'][$cl][$it[0]]) || $usd < $raw['pxa'][$cl][$it[0]])) $raw['pxa'][$cl][$it[0]] = $usd;
         }
         $k = implode('>', $it);
         if (!isset($seen[$k])) { if (count($seen) >= 40) continue; $seen[$k] = 1; $raw[$cl][] = $it; }
@@ -154,7 +154,7 @@ function run_tasks(array $tasks, $launchBy) {
         foreach ($retry as $id) { $s = duffel_slot($launchBy + 12, 'retry'); if (!is_float($s)) continue; $j = $jobs[$id]; $j['at'] = $s; $j2[$id] = $j; }
         if ($j2) foreach (http_multi($j2) as $id => $r) $out[$id] = $r;
     }
-    $stats = ['ok' => 0, 'fail' => 0, 'limited' => 0]; $save = []; $limited = false;
+    $stats = ['ok' => 0, 'fail' => 0, 'limited' => 0]; $save = [];
     foreach ($tasks as $ti => $t) {
         if (isset($res[$t['key']])) continue;
         $name = '/air/offer_requests'; $raw = ['first' => [], 'business' => [], 'hubs' => ['first' => [], 'business' => []], 'px' => [], 'pxa' => []]; $err = null; $lim = false;
@@ -175,7 +175,7 @@ function run_tasks(array $tasks, $launchBy) {
             parse_offers($j, $cl, $raw);
             unset($j, $out[$ti . ':' . $cl]);
         }
-        if ($lim) { $res[$t['key']] = 'skip'; $limited = true; continue; }       // a rate limit is not a failure: wait it out and retry
+        if ($lim) { $res[$t['key']] = 'skip'; continue; }       // a rate limit is not a failure: wait it out and retry
         if ($err) { err_set($t['key'], $err); logm($err); $res[$t['key']] = 'err'; if (empty($stats['lastErr'])) $stats['lastErr'] = ['t' => now_ms(), 'msg' => $err]; continue; }
         $save[$t['key']] = [$t, $raw]; $res[$t['key']] = 'ok';
     }
@@ -207,35 +207,24 @@ function hubs_missing($e) {
 function needs_hubs($e) { return fresh($e) && (!isset($e['raw']['hubs']) || (hubs_missing($e) && (int)($e['hq'] ?? 0) < 2)); }
 function all_ok($it, $cl) { foreach ($it as $k) if (!okc($k, $cl)) return false; return (bool)$it; }
 
-// Turns stored itineraries into a listing row, keeping only partner airlines (and Qatar / Air France business only).
+// Keep a destination together for pricing and listing counts. Only individual options have stops.
 function view($o, $c, $e) {
-    $P = D()['PART']; $cabins = []; $stops = 9; $hv = [];
-    foreach (['first', 'business'] as $cl) {
-        $air = [];
-        foreach (($e['raw'][$cl] ?? []) as $it) {
-            if (!all_ok($it, $cl)) continue;
-            $n = count($it) - 1;
-            if ($n < $stops) { $stops = $n; $hv = []; }
-            if ($n === $stops) foreach (hubs_of($e, $cl, $it) as $v) $hv[$v] = 1;
-            foreach ($it as $k) $air[$P[$k][0]] = 1;
-        }
-        if ($air) $cabins[] = ['c' => $cl === 'first' ? 'First' : 'Business', 'a' => array_map('strval', array_keys($air))];
-    }
-    if (!$cabins) return null;
-    $row = ['iata' => $c, 'city' => city_of($c), 'stops' => $stops];
-    if ($stops && $hv) $row['via'] = array_map('hub_text', array_map('strval', array_slice(array_keys($hv), 0, 3)));
-    $row['cabins'] = $cabins; $row['test'] = C('test');
-    return $row;
+    $opts = view_options($o, $c, $e);
+    if (!$opts) return null;
+    $cabins = [];
+    foreach ($opts as $x) foreach ($x['cabins'] as $cb) $cabins[$cb['c']] = ['c' => $cb['c']];
+    return ['iata' => $c, 'city' => city_of($c), 'cabins' => array_values($cabins), 'options' => $opts, 'test' => C('test')];
 }
-// One route option = one distinct airline sequence (for example "Singapore Airlines, direct" or "Emirates, 1 stop").
+// Only combine cabins when the carrier sequence and stop alternatives match.
 function view_options($o, $c, $e) {
     $P = D()['PART']; $m = [];
     foreach (['first', 'business'] as $cl) foreach (($e['raw'][$cl] ?? []) as $it) {
         if (!all_ok($it, $cl)) continue;
-        $k2 = implode('>', $it);
+        $hubs = hubs_of($e, $cl, $it);
+        $k2 = implode('>', $it) . ':' . implode(',', $hubs);
         if (!isset($m[$k2])) { $air = []; foreach ($it as $k) $air[$P[$k][0]] = 1; $m[$k2] = ['stops' => count($it) - 1, 'air' => array_map('strval', array_keys($air)), 'cab' => [], 'via' => []]; }
         $m[$k2]['cab'][$cl === 'first' ? 'First' : 'Business'] = 1;
-        foreach (hubs_of($e, $cl, $it) as $v) $m[$k2]['via'][$v] = 1;
+        foreach ($hubs as $v) $m[$k2]['via'][$v] = 1;
     }
     $vals = array_values($m); $idx = 0;
     foreach ($vals as &$v) $v['i'] = $idx++;
@@ -271,7 +260,7 @@ function snap($o, $t0) {
     foreach ($dests as $c) {
         $k = rkey($o, $c); $e = $RC[$k] ?? null;
         if (!fresh($e)) { if (!claimed($k) && !cooling($E, $k)) $tasks[] = ['type' => 'fetch', 'o' => $o, 'c' => $c, 'key' => $k, 'date' => $date]; }
-        elseif (needs_hubs($e) && !claimed($k) && !cooling($E, $k)) { $v = view($o, $c, $e); if ($v && $v['stops'] > 0) $tasks[] = ['type' => 'hubs', 'o' => $o, 'c' => $c, 'key' => $k, 'date' => $date]; }
+        elseif (needs_hubs($e) && hubs_missing($e) && !claimed($k) && !cooling($E, $k)) $tasks[] = ['type' => 'hubs', 'o' => $o, 'c' => $c, 'key' => $k, 'date' => $date];
     }
     $limited = false;
     if ($tasks) {
@@ -295,7 +284,7 @@ function snap($o, $t0) {
         $k = rkey($o, $c); $e = $RC[$k] ?? null;
         if (fresh($e)) { $v = view($o, $c, $e); if ($v) { $v['price'] = card_price($o, $c, $ctx); $list[] = $v; } }       // price: same "from" figure as the carousel, or null
         if (isset($E[$k])) $errs[] = $E[$k];
-        $wait = !fresh($e) || (needs_hubs($e) && ($v2 = view($o, $c, $e)) && $v2['stops'] > 0);
+        $wait = !fresh($e) || (needs_hubs($e) && hubs_missing($e));
         if ($wait && !cooling($E, $k) && (!$limited || claimed($k))) $pending++;
     }
     return ['dests' => $dests, 'list' => $list, 'pending' => $pending, 'errs' => $errs, 'limited' => $limited];

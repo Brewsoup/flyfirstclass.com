@@ -122,9 +122,10 @@ function store_rescue($f) {
 function hold($name, $wait = 8) {
     $d = cdir() . '/locks'; if (!is_dir($d)) @mkdir($d, 0755, true);
     $h = @fopen($d . '/' . preg_replace('/[^A-Za-z0-9_.-]/', '_', $name) . '.hold', 'c');
-    for ($i = 0; $h && $i <= $wait * 10; $i++) { if (flock($h, LOCK_EX | LOCK_NB)) { $GLOBALS['HELD'][] = $h; return true; } usleep(100000); }
+    for ($i = 0; $h && $i <= $wait * 10; $i++) { if (flock($h, LOCK_EX | LOCK_NB)) { $GLOBALS['HELD'][$name] = $h; return true; } usleep(100000); }
     return false;
 }
+function let_go($name) { if (isset($GLOBALS['HELD'][$name])) { fclose($GLOBALS['HELD'][$name]); unset($GLOBALS['HELD'][$name]); } }
 function store_damaged($f) { return (bool)@glob(cdir() . '/' . $f . '.damaged-*'); }      // an older copy is waiting to be repaired
 // Short-lived claims ("someone is already fetching this"), as files. A claim older than $stale seconds is ignored.
 function claim($name, $kind = 'visitor', $stale = 150) {

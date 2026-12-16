@@ -165,7 +165,7 @@ function dispatch() {
             $loc = ($b['consent'] ?? null) === true ? ip_location() : null;
             $own = $kind === 'new' || $kind === 'chg';
             if ($own) {                 // two taps or two tabs: one email for each version of a request
-                if (!hold('send-' . (crc32($ref) % 64))) json_out(409, ['error' => 'This request is already being sent.', 'sending' => true]);
+                if (!hold('send-' . (crc32($ref) % 64))) json_out(409, ['error' => 'Our email is busy for a moment. Your request is saved. Please try again.', 'sending' => true]);
                 $rec = q_find($ref); q_fresh($b, $rec);
                 if (empty($rec['pend']) && !empty($rec['sent'])) json_out(200, ['sent' => true, 'ref' => $ref]);
                 if (!isset($b['updated']) && ((is_array($b['trip'] ?? null) && qTrip($b['trip']) != $rec['trip']) || (is_array($b['contact'] ?? null) && qWho($b['contact']) != $rec['contact'])))
@@ -176,7 +176,7 @@ function dispatch() {
             }
             try { $via = send_mail(quote_mail($b, $ref, $loc)); }
             catch (Throwable $e) { if ($own) { try { q_try($ref, false); } catch (Throwable $x) { logm('[mail] ' . $ref . ': ' . $x->getMessage()); } } throw $e; }
-            if ($own) q_sent($ref, $rec['updated']);
+            if ($own) { q_sent($ref, $rec['updated']); let_go('send-' . (crc32($ref) % 64)); }      // before the customer's own email, which is sent after the reply
             limit_hit($sk, 1000000000, 86400000);
             logm('[mail] ' . $ref . ' sent (' . $via . ')');
             // The thank-you email to the visitor (confirm.php): only for a new quote request that names a route. It is sent after the reply below,

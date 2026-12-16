@@ -53,7 +53,9 @@ ok('JFK and New York (JFK) are the same airport', fields(['to' => 'jfk', 'via' =
 ok('only one sender at a time', hold('t') && !hold('t', 0)); touch("$dir/locks/t.hold", time() - 2 * 86400); qpurge();
 ok('the clean-up does not let a second sender in', !hold('t', 0));
 let_go('t'); ok('once let go, the next sender gets in', hold('t', 0));
-ok('a cut-off send is remembered, and a failed one is not', !q_try($z['ref'], true) && q_try($z['ref'], true) && qOut(q_find($z['ref']))['maybe'] && q_try($z['ref'], false) && !q_try($z['ref'], false));
+$v = q_find($z['ref'])['updated'];
+ok('a cut-off send is remembered, and a failed one is not', !q_try($z['ref'], $v, true) && q_try($z['ref'], $v, true) && qOut(q_find($z['ref']))['maybe'] && q_try($z['ref'], $v, false) && !q_try($z['ref'], $v, false));
+ok('a version saved meanwhile is not marked as being sent', status_of(function () use ($z, $v) { q_update($z['ref'], ['message' => 'C']); q_try($z['ref'], $v, true); }) === 409 && !qOut(q_find($z['ref']))['maybe']);
 ok('the team copy says when it may be a second one', strpos(quote_mail(['trip' => $trip, 'contact' => $who, 'again' => true], 'FFC-ABCDEFGH', null)['text'], 'You may already have this email') !== false);
 
 // The two emails

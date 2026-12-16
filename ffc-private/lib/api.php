@@ -152,7 +152,7 @@ function dispatch() {
             if (!limit_hit($ip . ':mail', 10, 3600000)) json_out(429, ['error' => 'Too many requests. Please try again later.']);
             $b = body_json(); guard_form($b); guard_agent_cap('send'); $ref = strtoupper(qs($b['ref'] ?? null, 20));
             $rec = q_find($ref);
-            if (!$rec) json_out(400, ['error' => 'Unknown reference ID.']);
+            if (!$rec) json_out(store_damaged('requests.json') ? 503 : 400, ['error' => store_damaged('requests.json') ? 'We cannot look up older requests at the moment. Please call or email us and quote your reference ID.' : 'Unknown reference ID.']);
             $c = qWho($b['contact'] ?? null);
             if (valid_email($c['email']) === '') json_out(400, ['error' => 'A valid email address is required.']);
             $kind = (string)($b['kind'] ?? 'new');
@@ -168,14 +168,15 @@ function dispatch() {
                 if (!hold('send-' . (crc32($ref) % 64))) json_out(409, ['error' => 'Our email is busy for a moment. Your request is saved. Please try again.', 'sending' => true]);
                 $rec = q_find($ref); q_fresh($b, $rec);
                 if (empty($rec['pend']) && !empty($rec['sent'])) json_out(200, ['sent' => true, 'ref' => $ref]);
-                if (!isset($b['updated']) && ((is_array($b['trip'] ?? null) && qTrip($b['trip']) != $rec['trip']) || (is_array($b['contact'] ?? null) && qWho($b['contact']) != $rec['contact'])))
+                if (!isset($b['updated']) && ((is_array($b['trip'] ?? null) && qTrip($b['trip']) != $rec['trip']) || (is_array($b['contact'] ?? null) && qWho($b['contact']) != $rec['contact'])
+                    || ($rec['message'] !== '' && strpos(qm2($b['message'] ?? null), $rec['message']) === false)))
                     json_out(409, ['error' => 'This request was changed somewhere else. Open it again to see the latest version.']);      // a page from before versions were sent
                 $b['trip'] = $rec['trip']; $b['contact'] = $rec['contact'];              // the email always says what is saved
-                $b['again'] = q_try($ref, true);
+                $b['again'] = q_try($ref, $rec['updated'], true);
                 if (isset($rec['pend'])) $b['kind'] = empty($rec['sent']) ? 'new' : 'chg';   // the first email is the quote request, even if it was edited before it got through
             }
             try { $via = send_mail(quote_mail($b, $ref, $loc)); }
-            catch (Throwable $e) { if ($own) { try { q_try($ref, false); } catch (Throwable $x) { logm('[mail] ' . $ref . ': ' . $x->getMessage()); } } throw $e; }
+            catch (Throwable $e) { if ($own && !$b['again']) { try { q_try($ref, $rec['updated'], false); } catch (Throwable $x) { logm('[mail] ' . $ref . ': ' . $x->getMessage()); } } throw $e; }
             if ($own) { q_sent($ref, $rec['updated']); let_go('send-' . (crc32($ref) % 64)); }      // before the customer's own email, which is sent after the reply
             limit_hit($sk, 1000000000, 86400000);
             logm('[mail] ' . $ref . ' sent (' . $via . ')');

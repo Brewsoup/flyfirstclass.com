@@ -183,9 +183,10 @@ function q_update($ref, $b) {
 }
 // Written down before the email goes out. If it is still there on the next try, the last one was cut off and may have arrived: the team's copy then says so.
 // (A second copy costs the team a glance; refusing to send could lose a quote.) Returns true when this is such a repeat.
-function q_try($ref, $on) {
-    return cupdate('requests.json', [], function (&$QR) use ($ref, $on) {
+function q_try($ref, $updated, $on) {
+    return cupdate('requests.json', [], function (&$QR) use ($ref, $updated, $on) {
         if (!isset($QR[$ref])) return false;
+        if ($on) q_fresh(['updated' => $updated], $QR[$ref]);      // only the version being emailed, not one saved a moment ago
         $was = ($QR[$ref]['try'] ?? 0) === $QR[$ref]['updated'];
         if ($on) $QR[$ref]['try'] = $QR[$ref]['updated']; else unset($QR[$ref]['try']);
         return $was;
